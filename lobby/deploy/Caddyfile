@@ -1,19 +1,28 @@
+{
+    servers {
+        trusted_proxies static 127.0.0.1/32
+        trusted_proxies_strict
+        client_ip_headers X-Forwarded-For
+    }
+}
+
 # ---------------------------------------------------------------------------
 # playground.polaris-vi.org —— 游戏大厅 + 各游戏子路径
 #
 #   /                大厅静态页（/srv/playground-lobby/public）
 #   /lobby-api/*     大厅后端（playground-lobby.service，127.0.0.1:3100）
-#   /bluff/*         吹牛扑克（bluff-cards.service，127.0.0.1:3000，去掉前缀后转发）
+#   /bluff/*         吹牛扑克（bluff-cards.service，127.0.0.1:3000）
 #   /swim/*          游泳31（swim31.service，127.0.0.1:3001）
 #   /pig/*           贪心猪（pig-dice.service，127.0.0.1:3002）
 #   /bell/*          夜市抢铃（bell-rush.service，127.0.0.1:3003）
-#   /room/*          旧邀请链接 → 302 到 /bluff/room/*
+#   /splendor/*      璀璨宝石（polaris-splendor.service，127.0.0.1:36104）
 #
-# 加新游戏：复制下面「吹牛扑克」那一段，改路径和端口；再在 games.json 里加一项。
+# 加新游戏：复制下面任意一个游戏段，改路径和端口；再在 games.json 里加一项。
 # 修改后：sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy
 # ---------------------------------------------------------------------------
 
-playground.polaris-vi.org {
+http://playground.polaris-vi.org:18081 {
+	bind 127.0.0.1
 	encode zstd gzip
 
 	header {
@@ -24,29 +33,13 @@ playground.polaris-vi.org {
 		-Server
 	}
 
-	# Service Worker 必须实时更新，避免玩家卡在旧版本
-	@sw path /sw.js /*/sw.js
-	header @sw Cache-Control "no-cache"
+	# Service Workers and unversioned lobby assets must update immediately.
+	@uncached path /sw.js /*/sw.js /app.js /styles.css
+	header @uncached >Cache-Control "private, no-store, no-cache, must-revalidate"
 
 	# ------------------------------------------------ 吹牛扑克（/bluff/）
 	redir /bluff /bluff/ 308
 	handle_path /bluff/* {
-		reverse_proxy 127.0.0.1:3000 {
-			transport http {
-				read_timeout 1h
-				write_timeout 1h
-			}
-		}
-	}
-
-	# 旧邀请链接：/room/ABCDEF → /bluff/room/ABCDEF（保留查询参数）
-	@legacyRoom path /room /room/*
-	redir @legacyRoom /bluff{uri} 302
-
-	# 兼容：吹牛扑克还在根路径时的旧前端（浏览器里的旧 Service Worker 缓存）
-	# 仍会连根路径的 socket.io / api，这里继续转给吹牛扑克，避免打断对局。
-	@legacyBluff path /socket.io/* /api/* /healthz /music/*
-	handle @legacyBluff {
 		reverse_proxy 127.0.0.1:3000 {
 			transport http {
 				read_timeout 1h
@@ -88,10 +81,26 @@ playground.polaris-vi.org {
 		}
 	}
 
+	# ------------------------------------------------ 璀璨宝石（/splendor/）
+	redir /splendor /splendor/ 308
+	handle_path /splendor/* {
+		reverse_proxy 127.0.0.1:36104 {
+			transport http {
+				read_timeout 1h
+				write_timeout 1h
+			}
+		}
+	}
+
 	# ------------------------------------------------ 新游戏模板
 	# redir /xxx /xxx/ 308
 	# handle_path /xxx/* {
-	# 	reverse_proxy 127.0.0.1:3001
+	# 	reverse_proxy 127.0.0.1:3004 {
+	# 		transport http {
+	# 			read_timeout 1h
+	# 			write_timeout 1h
+	# 		}
+	# 	}
 	# }
 
 	# ------------------------------------------------ 大厅
@@ -126,7 +135,7 @@ playground.polaris-vi.org {
 	}
 
 	log {
-		output file /var/log/caddy/bluff-cards.log {
+		output file /var/log/caddy/playground.log {
 			roll_size 10mb
 			roll_keep 5
 		}

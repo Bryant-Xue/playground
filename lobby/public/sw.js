@@ -1,14 +1,11 @@
 /*
  * Polaris 游乐场 · 大厅 Service Worker（作用域 /）
  *
- * 只接管大厅自己的页面与静态资源；/bluff/ 等游戏路径、/lobby-api/、旧版 /socket.io 一律不碰，
+ * 只接管大厅自己的页面与静态资源；各游戏子路径与 /lobby-api/ 一律不碰，
  * 直接走网络（各游戏在自己的子路径下注册自己的 Service Worker）。
- *
- * 这个文件同时替换掉「吹牛扑克还在根路径时」留在玩家浏览器里的旧 SW：
- * 激活时删除旧 SW 的缓存，旧页面会因 controllerchange 自动刷新一次，然后落到新地址。
  */
-const VERSION = 'lobby-v1';
-const SHELL = ['/', '/styles.css?v=1', '/app.js?v=1', '/manifest.webmanifest', '/favicon.svg', '/covers/bluff.svg', '/icons/icon-192.png'];
+const VERSION = 'lobby-v2';
+const SHELL = ['/', '/styles.css?v=1', '/app.js?v=1', '/manifest.webmanifest', '/favicon.svg', '/icons/icon-192.png'];
 const LOBBY_ASSET = /^\/(styles\.css|app\.js|manifest\.webmanifest|favicon\.svg|games\.public\.json|covers\/|icons\/)/;
 
 self.addEventListener('install', (event) => {

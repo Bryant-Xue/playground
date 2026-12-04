@@ -6,9 +6,11 @@
 |---|---|
 | `/` | 大厅（静态页，Caddy 直接托管 `/srv/playground-lobby/public`） |
 | `/lobby-api/*` | 大厅后端 `server.mjs`（systemd `playground-lobby`，127.0.0.1:3100，零依赖） |
-| `/bluff/*` | 吹牛扑克（systemd `bluff-cards`，127.0.0.1:3000，Caddy `handle_path` 去掉前缀转发） |
-| `/room/XXXXXX` | 旧邀请链接，302 → `/bluff/room/XXXXXX` |
-| `/socket.io/*` `/api/*` `/healthz` `/music/*` | 兼容旧版前端，继续转给吹牛扑克 |
+| `/bluff/*` | 吹牛扑克（systemd `bluff-cards`，127.0.0.1:3000） |
+| `/swim/*` | 游泳31（systemd `swim31`，127.0.0.1:3001） |
+| `/pig/*` | 贪心猪（systemd `pig-dice`，127.0.0.1:3002） |
+| `/bell/*` | 夜市抢铃（systemd `bell-rush`，127.0.0.1:3003） |
+| `/splendor/*` | 璀璨宝石（systemd `polaris-splendor`，127.0.0.1:36104） |
 
 ## 加一个新游戏
 
@@ -49,5 +51,4 @@ node tools/local-caddyfile.mjs > /tmp/Caddyfile.local && caddy run --config /tmp
 npx playwright test                                    # 桌面 + 360×640 两套
 BASE_URL=https://playground.polaris-vi.org LIVE=1 npx playwright test   # 线上只读实测
 node tools/shots.mjs https://playground.polaris-vi.org shots            # 截图
-node tools/migrate-sim.mjs <tmpdir> <bluff-cards 目录>  # 模拟「浏览器里还有旧版根路径 SW」的迁移
 ```

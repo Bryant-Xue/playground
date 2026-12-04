@@ -56,11 +56,11 @@ test('快速加入：输入房间号进入对应房间', async ({ page, browser 
   await host.ctx.close();
 });
 
-test('快速加入：粘贴整条旧邀请链接也能用', async ({ page, browser }) => {
+test('快速加入：粘贴整条邀请链接也能用', async ({ page, browser }) => {
   test.skip(LIVE, '线上只读');
   const host = await createBluffRoom(browser);
   await page.goto('/');
-  await page.getByTestId('join-input').fill(`https://playground.polaris-vi.org/room/${host.code}`);
+  await page.getByTestId('join-input').fill(`https://playground.polaris-vi.org/bluff/room/${host.code}`);
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(new RegExp(`/bluff/room/${host.code}$`));
   await host.ctx.close();
@@ -76,26 +76,6 @@ test('快速加入：房间不存在 / 格式错误给出提示', async ({ page 
   await page.getByTestId('join-input').fill('12');
   await page.getByTestId('join-submit').click();
   await expect(page.locator('#join-msg')).toContainText('格式不对');
-});
-
-test('旧邀请链接 /room/XXXXXX 跳转到 /bluff/room/XXXXXX', async ({ page, browser, request }) => {
-  const r = await request.get('/room/ABCDEF?from=old', { maxRedirects: 0 });
-  expect(r.status()).toBe(302);
-  expect(r.headers()['location']).toBe('/bluff/room/ABCDEF?from=old');
-  if (LIVE) {
-    await page.goto('/room/ABCDEF');
-    await expect(page).toHaveURL(/\/bluff\/room\/ABCDEF$/);
-    await expect(page.getByTestId('room-code-input')).toHaveValue('ABCDEF');
-    return;
-  }
-  const host = await createBluffRoom(browser);
-  await page.goto(`/room/${host.code}`);
-  await expect(page).toHaveURL(new RegExp(`/bluff/room/${host.code}$`));
-  await expect(page.getByTestId('room-code-input')).toHaveValue(host.code);
-  await page.getByTestId('nickname-input').fill('老链接');
-  await page.getByTestId('join-room').click();
-  await expect(page.getByTestId('room-code')).toHaveText(host.code);
-  await host.ctx.close();
 });
 
 test('维护中的游戏不可点击', async ({ page }) => {
