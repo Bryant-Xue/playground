@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 
-export type PolarisGameId = 'bluff' | 'swim' | 'pig' | 'bell' | 'splendor';
+export type PolarisGameId = 'bluff' | 'swim' | 'pig' | 'bell' | 'splendor' | 'uno';
 
 export const GAME_CN_NAME: Record<PolarisGameId, string> = {
   bluff: '吹牛扑克',
@@ -10,6 +10,7 @@ export const GAME_CN_NAME: Record<PolarisGameId, string> = {
   pig: '贪心猪',
   bell: '夜市抢铃',
   splendor: '璀璨宝石',
+  uno: 'UNO 纸牌',
 };
 
 export interface GameRecord {
