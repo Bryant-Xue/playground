@@ -1,9 +1,16 @@
-# Dependencies
+# Dependencies & caches
 node_modules/
+.npm-cache/
+
+# Build outputs
+dist/
+build/
+coverage/
+*.tsbuildinfo
 
 # Runtime generated files
-public/games.public.json
-public/games.public.json.tmp
+lobby/public/games.public.json
+lobby/public/games.public.json.tmp
 .splendor-online
 
 # Test & screenshot artifacts
@@ -11,11 +18,15 @@ test-results/
 playwright-report/
 shots/
 
-# Environment & logs
+# Environment & secrets (keep templates)
 .env
 .env.*
+!.env.example
+*.pem
+*.key
 *.log
 
-# OS files
+# OS & editor files
 .DS_Store
+._*
 Thumbs.db

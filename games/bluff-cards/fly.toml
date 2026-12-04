@@ -1,0 +1,61 @@
+# ---------------------------------------------------------------------------
+# Fly.io 部署配置（无需自己买服务器，几分钟即可拿到一个 https 域名）
+#
+# 首次部署：
+#   fly launch --no-deploy --copy-config --name <你的应用名>
+#   fly secrets set SESSION_SECRET=$(node -e "console.log(require('crypto').randomBytes(48).toString('hex'))")
+#   fly deploy
+#
+# 注意：房间状态保存在内存中，因此必须固定单实例（见 [deploy] 段），
+# 不要执行 `fly scale count 2`，否则同一房间的玩家可能落到不同进程。
+# ---------------------------------------------------------------------------
+
+app = "bluff-cards"
+primary_region = "nrt" # 东京，国内访问延迟较低；也可换 hkg（香港）、sin（新加坡）
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  NODE_ENV = "production"
+  PORT = "3000"
+  HOST = "0.0.0.0"
+  SERVE_CLIENT_DIR = "/app/public"
+
+[[services]]
+  internal_port = 3000
+  protocol = "tcp"
+  # 让 WebSocket 长连接不被切断
+  auto_stop_machines = false
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[services.ports]]
+    handlers = ["http"]
+    port = 80
+    force_https = true
+
+  [[services.ports]]
+    handlers = ["tls", "http"]
+    port = 443
+
+  [services.concurrency]
+    type = "connections"
+    hard_limit = 200
+    soft_limit = 150
+
+  [[services.tcp_checks]]
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "10s"
+    # 用 /healthz 做健康检查
+    [[services.http_checks]]
+      interval = "30s"
+      timeout = "5s"
+      grace_period = "10s"
+      method = "get"
+      path = "/healthz"
+
+# 单实例：房间状态在内存里，不能水平扩容
+[deploy]
+  strategy = "rolling"

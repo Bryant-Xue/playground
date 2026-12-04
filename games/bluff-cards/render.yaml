@@ -1,0 +1,35 @@
+# ---------------------------------------------------------------------------
+# Render Blueprint（把仓库连到 Render 后自动读取本文件创建服务）
+#
+# 用法：Render 控制台 → New → Blueprint → 选择本仓库 → Apply
+# 免费套餐即可运行；注意免费实例闲置会休眠，首次访问需要等十几秒唤醒。
+#
+# 房间状态保存在内存中，因此实例数固定为 1（不可扩容）。
+# ---------------------------------------------------------------------------
+
+services:
+  - type: web
+    name: bluff-cards
+    runtime: node
+    plan: starter # 免费套餐可改为 free（会休眠）
+    region: singapore
+    branch: main
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /healthz
+    numInstances: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: SERVE_CLIENT_DIR
+        value: /opt/render/project/src/packages/client/dist
+      # 在 Render 控制台里手动填入一个随机长字符串（不要写在这里）
+      - key: SESSION_SECRET
+        sync: false
+      # 玩家断线后保留席位的时间
+      - key: DISCONNECT_GRACE_MS
+        value: '60000'
+      - key: TURN_TIMEOUT_MS
+        value: '60000'

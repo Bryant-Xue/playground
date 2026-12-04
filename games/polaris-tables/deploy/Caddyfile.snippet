@@ -1,0 +1,33 @@
+	# ------------------------------------------------ 游泳31（/swim/）
+	redir /swim /swim/ 308
+	handle_path /swim/* {
+		reverse_proxy 127.0.0.1:3001 {
+			transport http {
+				read_timeout 1h
+				write_timeout 1h
+			}
+		}
+	}
+
+	# ------------------------------------------------ 贪心猪（/pig/）
+	redir /pig /pig/ 308
+	handle_path /pig/* {
+		reverse_proxy 127.0.0.1:3002 {
+			transport http {
+				read_timeout 1h
+				write_timeout 1h
+			}
+		}
+	}
+
+	# ------------------------------------------------ 夜市抢铃（/bell/）
+	redir /bell /bell/ 308
+	handle_path /bell/* {
+		reverse_proxy 127.0.0.1:3003 {
+			transport http {
+				read_timeout 1h
+				write_timeout 1h
+			}
+		}
+	}
+

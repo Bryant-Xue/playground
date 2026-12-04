@@ -1,0 +1,22 @@
+[Unit]
+Description=Polaris 游乐场 · 贪心猪（pig，127.0.0.1:3002）
+After=network.target
+
+[Service]
+Type=simple
+User=polaris-playground
+WorkingDirectory=/srv/polaris-tables
+EnvironmentFile=-/srv/polaris-tables/.env
+Environment=NODE_ENV=production
+Environment=GAME=pig
+Environment=PORT=3002
+Environment=HOST=127.0.0.1
+Environment=SERVE_CLIENT_DIR=/srv/polaris-tables/packages/client/dist/pig
+ExecStart=/usr/bin/env node /srv/polaris-tables/packages/server/dist/index.js
+Restart=always
+RestartSec=3
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

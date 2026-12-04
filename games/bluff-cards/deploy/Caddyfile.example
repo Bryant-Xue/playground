@@ -1,0 +1,47 @@
+# ---------------------------------------------------------------------------
+# Caddy 配置示例（比 Nginx 更省事：自动申请并续期 HTTPS 证书）
+#
+# 安装：https://caddyserver.com/docs/install
+# 使用：把下面内容写入 /etc/caddy/Caddyfile 后 `sudo systemctl reload caddy`
+#
+# ⚠️ 重要：Caddy 以 caddy 用户身份运行，日志目录必须由该用户可写，
+#    否则会出现 `open /var/log/caddy/xxx.log: permission denied` 导致启动失败：
+#
+#        sudo install -d -o caddy -g caddy -m 0750 /var/log/caddy
+#        sudo rm -f /var/log/caddy/bluff-cards.log   # 若该文件曾被 root 创建
+#
+#    脚本 scripts/server-deploy.sh 已自动处理这一步。
+# ---------------------------------------------------------------------------
+
+bluff.example.com {
+	# Caddy 会自动反向代理并处理 WebSocket（无需额外配置 Upgrade 头）
+	reverse_proxy 127.0.0.1:3000 {
+		# 长连接保持
+		transport http {
+			read_timeout 1h
+			write_timeout 1h
+		}
+	}
+
+	# 安全响应头
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options SAMEORIGIN
+		Referrer-Policy strict-origin-when-cross-origin
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+
+	# Service Worker 必须实时更新，避免玩家卡在旧版本
+	@sw path /sw.js
+	header @sw Cache-Control "no-cache"
+
+	encode zstd gzip
+
+	log {
+		output file /var/log/caddy/bluff-cards.log {
+			roll_size 10mb
+			roll_keep 5
+		}
+	}
+}

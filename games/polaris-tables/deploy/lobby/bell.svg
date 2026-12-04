@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" role="img" aria-label="夜市抢铃封面：夜市灯笼下的一只服务铃和几张小吃牌">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="30%" r="85%"><stop offset="0" stop-color="#5a3a86"/><stop offset=".6" stop-color="#2a1a44"/><stop offset="1" stop-color="#120c1e"/></radialGradient>
+    <linearGradient id="bell" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe9a8"/><stop offset=".55" stop-color="#ffc54d"/><stop offset="1" stop-color="#d98a16"/></linearGradient>
+    <filter id="sh" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="10" stdDeviation="10" flood-color="#000" flood-opacity=".5"/></filter>
+    <radialGradient id="glow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ffc54d" stop-opacity=".45"/><stop offset="1" stop-color="#ffc54d" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="640" height="400" fill="url(#bg)"/>
+  <path d="M0 40 Q160 80 320 50 T640 45" fill="none" stroke="#ffffff" stroke-opacity=".25" stroke-width="2"/>
+  <g>
+    <g transform="translate(90 70)"><ellipse rx="22" ry="26" fill="#ff5a6e"/><rect x="-10" y="-30" width="20" height="6" rx="2" fill="#ffce6b"/></g>
+    <g transform="translate(240 66)"><ellipse rx="20" ry="24" fill="#ffb347"/><rect x="-9" y="-28" width="18" height="6" rx="2" fill="#ffce6b"/></g>
+    <g transform="translate(400 58)"><ellipse rx="22" ry="26" fill="#ff5a6e"/><rect x="-10" y="-30" width="20" height="6" rx="2" fill="#ffce6b"/></g>
+    <g transform="translate(560 54)"><ellipse rx="20" ry="24" fill="#ffb347"/><rect x="-9" y="-28" width="18" height="6" rx="2" fill="#ffce6b"/></g>
+  </g>
+  <circle cx="320" cy="250" r="150" fill="url(#glow)"/>
+  <g filter="url(#sh)">
+    <g transform="translate(110 170) rotate(-12)"><rect width="96" height="132" rx="14" fill="#fff" stroke="#e2b04a" stroke-width="5"/><text x="48" y="58" font-size="34" text-anchor="middle">🥟</text><text x="48" y="104" font-size="34" text-anchor="middle">🥟</text></g>
+    <g transform="translate(434 168) rotate(12)"><rect width="96" height="132" rx="14" fill="#fff" stroke="#e2b04a" stroke-width="5"/><text x="48" y="58" font-size="34" text-anchor="middle">🥟</text><text x="48" y="104" font-size="34" text-anchor="middle">🥟</text></g>
+    <path d="M230 300 q0-130 90-130 q90 0 90 130z" fill="url(#bell)"/>
+    <rect x="210" y="298" width="220" height="22" rx="11" fill="#c47a12"/>
+    <circle cx="320" cy="160" r="16" fill="#ffe08a"/>
+  </g>
+  <g transform="translate(320 360)"><rect x="-56" y="-22" width="112" height="44" rx="22" fill="#ff7896"/><text x="0" y="9" font-family="Avenir Next,Arial,sans-serif" font-size="24" font-weight="800" text-anchor="middle" fill="#fff">拍！</text></g>
+</svg>

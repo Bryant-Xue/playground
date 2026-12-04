@@ -1,0 +1,12 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.env
+.env.*
+test-results/
+playwright-report/
+.claude/
+.DS_Store
+._*
+live-shots/
+hold-frames/

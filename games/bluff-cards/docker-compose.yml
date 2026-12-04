@@ -1,0 +1,52 @@
+# ---------------------------------------------------------------------------
+# Bluff Cards 一键部署（单容器：Express 同时提供 API/WebSocket 与前端静态文件）
+#
+#   docker compose up -d --build
+#
+# 说明：房间状态保存在内存中，因此本配置固定单副本（不可水平扩容）。
+# ---------------------------------------------------------------------------
+
+services:
+  bluff-cards:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: bluff-cards:latest
+    container_name: bluff-cards
+    restart: unless-stopped
+    ports:
+      # 只绑定本机，由宿主机的 Nginx/Caddy 负责 HTTPS 与域名
+      # 若想直接对外暴露，可改为 "3000:3000"
+      - '127.0.0.1:3000:3000'
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      HOST: 0.0.0.0
+      SERVE_CLIENT_DIR: /app/public
+      # ⚠️ 首次部署请务必替换为随机字符串：
+      #   node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
+      SESSION_SECRET: ${SESSION_SECRET:-please-change-me-in-production}
+      # 同源部署时留空即可；前后端分域时填前端域名
+      CORS_ORIGIN: ${CORS_ORIGIN:-}
+      # 玩家断线后保留席位的时间（毫秒）
+      DISCONNECT_GRACE_MS: ${DISCONNECT_GRACE_MS:-60000}
+      # 出牌思考时间上限（毫秒），超时由服务端代打
+      TURN_TIMEOUT_MS: ${TURN_TIMEOUT_MS:-60000}
+      # 房间无人连接后多久回收（毫秒）
+      ROOM_IDLE_TTL_MS: ${ROOM_IDLE_TTL_MS:-1800000}
+      TZ: Asia/Shanghai
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: '10m'
+        max-file: '3'

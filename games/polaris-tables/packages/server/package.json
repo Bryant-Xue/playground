@@ -1,0 +1,11 @@
+{
+  "name": "@pt/server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "房间服务端（Express + Socket.IO，服务器唯一权威），用 GAME=swim|pig 选择游戏",
+  "main": "./dist/index.js",
+  "scripts": { "build": "tsc -b tsconfig.json", "start": "node dist/index.js", "typecheck": "tsc -p tsconfig.json --noEmit" },
+  "dependencies": { "@pt/shared": "1.0.0", "express": "^4.21.2", "socket.io": "^4.8.1" },
+  "devDependencies": { "@types/express": "^4.17.21", "@types/node": "^22.10.2", "socket.io-client": "^4.8.1", "typescript": "^5.7.2" }
+}

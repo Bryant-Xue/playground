@@ -1,0 +1,34 @@
+{
+  "name": "polaris-tables",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Polaris 游乐场 · 游泳31（Schwimmen）与贪心猪（Pig）——多人在线小游戏",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "build": "npm run build -w @pt/shared && npm run build -w @pt/server && npm run build:clients",
+    "build:clients": "GAME=swim npm run build -w @pt/client && GAME=pig npm run build -w @pt/client && GAME=bell npm run build -w @pt/client",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "vitest run",
+    "test:unit": "vitest run packages/shared",
+    "test:integration": "vitest run packages/server",
+    "test:e2e": "playwright test",
+    "sim": "tsx scripts/simulate.ts",
+    "dev:swim": "GAME=swim PORT=3001 tsx watch packages/server/src/index.ts",
+    "dev:pig": "GAME=pig PORT=3002 tsx watch packages/server/src/index.ts"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.64.0",
+    "@types/node": "^22.10.2",
+    "playwright": "^1.64.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}

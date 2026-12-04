@@ -1,0 +1,24 @@
+{
+  "name": "polaris-splendor",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "shared",
+    "server",
+    "client"
+  ],
+  "scripts": {
+    "build": "npm run build -w shared && npm run build -w server && npm run build -w client",
+    "dev:server": "npm run dev -w server",
+    "dev:client": "npm run dev -w client",
+    "start": "node server/dist/index.js"
+  },
+  "devDependencies": {
+    "sharp": "^0.34.5",
+    "typescript": "^5.7.3"
+  },
+  "dependencies": {
+    "express": "^5.3.0",
+    "socket.io": "^4.8.4"
+  }
+}

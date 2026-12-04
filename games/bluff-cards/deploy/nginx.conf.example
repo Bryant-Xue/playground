@@ -1,0 +1,79 @@
+# ---------------------------------------------------------------------------
+# Nginx 反向代理示例（HTTPS + WebSocket 升级）
+#
+# 放到 /etc/nginx/conf.d/bluff-cards.conf 或 sites-available 下。
+# 证书推荐用 certbot 自动签发：
+#   sudo certbot --nginx -d bluff.example.com
+# ---------------------------------------------------------------------------
+
+# WebSocket 升级所需的连接头映射
+map $http_upgrade $connection_upgrade {
+  default upgrade;
+  ''      close;
+}
+
+# HTTP -> HTTPS 跳转（certbot 通常会自动生成，这里显式写出便于理解）
+server {
+  listen 80;
+  listen [::]:80;
+  server_name bluff.example.com;
+
+  location /.well-known/acme-challenge/ {
+    root /var/www/certbot;
+  }
+
+  location / {
+    return 301 https://$host$request_uri;
+  }
+}
+
+server {
+  listen 443 ssl;
+  listen [::]:443 ssl;
+  http2 on;
+  server_name bluff.example.com;
+
+  ssl_certificate     /etc/letsencrypt/live/bluff.example.com/fullchain.pem;
+  ssl_certificate_key /etc/letsencrypt/live/bluff.example.com/privkey.pem;
+  ssl_protocols TLSv1.2 TLSv1.3;
+  ssl_ciphers HIGH:!aNULL:!MD5;
+  ssl_session_cache shared:SSL:10m;
+
+  # 安全响应头
+  add_header X-Content-Type-Options nosniff always;
+  add_header X-Frame-Options SAMEORIGIN always;
+  add_header Referrer-Policy strict-origin-when-cross-origin always;
+  add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+
+  # 前端体积很小，但 PWA 的 Service Worker 必须允许更新
+  location = /sw.js {
+    proxy_pass http://127.0.0.1:3000;
+    add_header Cache-Control "no-cache";
+  }
+
+  # WebSocket / 长轮询：必须升级连接头，且不能缓存
+  location /socket.io/ {
+    proxy_pass http://127.0.0.1:3000;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $connection_upgrade;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_buffering off;
+    # 长连接不要过早断开（默认 60s 会让部分网络的 WebSocket 频繁重连）
+    proxy_read_timeout 3600s;
+    proxy_send_timeout 3600s;
+  }
+
+  # API 与页面
+  location / {
+    proxy_pass http://127.0.0.1:3000;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+  }
+}

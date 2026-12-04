@@ -1,0 +1,29 @@
+# 构建镜像时不需要送进 Docker 的内容（减小上下文、加快构建）
+node_modules
+**/node_modules
+dist
+**/dist
+.npm-cache
+.pw-browsers
+.deploy-keys
+.git
+.gitignore
+.vscode
+.idea
+
+# 测试与文档产物
+playwright-report
+test-results
+blob-report
+e2e/screenshots
+coverage
+
+# 本地文件
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+*.tsbuildinfo
+README.md
+docs

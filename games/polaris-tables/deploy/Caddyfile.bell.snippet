@@ -1,0 +1,11 @@
+	# ------------------------------------------------ 夜市抢铃（/bell/）
+	redir /bell /bell/ 308
+	handle_path /bell/* {
+		reverse_proxy 127.0.0.1:3003 {
+			transport http {
+				read_timeout 1h
+				write_timeout 1h
+			}
+		}
+	}
+

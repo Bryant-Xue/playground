@@ -1,0 +1,32 @@
+node_modules/
+.vite/
+dist/
+dist-ssr/
+coverage/
+*.local
+.env
+.env.*
+!.env.example
+.DS_Store
+*.log
+npm-debug.log*
+.vite/
+.turbo/
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.npm-cache/
+
+# Playwright
+.pw-browsers/
+test-results/
+playwright-report/
+blob-report/
+e2e/screenshots/
+
+# 本地构建产物
+_shots.mjs
+*.tsbuildinfo
+
+# 部署用的临时 SSH 私钥，绝不提交
+.deploy-keys/
