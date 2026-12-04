@@ -1,5 +1,5 @@
 /** 当前构建的是哪款游戏（构建时由 GAME 环境变量决定） */
-export const GAME: 'swim' | 'pig' | 'bell' = __GAME__;
+export const GAME: 'swim' | 'pig' | 'bell' | 'uno' = __GAME__;
 
 export const GAME_META = {
   swim: {
@@ -25,6 +25,14 @@ export const GAME_META = {
     min: 2,
     max: 8,
     emoji: '🐷',
+  },
+  uno: {
+    name: 'UNO 纸牌',
+    latin: 'UNO',
+    tagline: '同色同点接龙 · 跳过反转叠加 +4 · 率先出光获胜',
+    min: 2,
+    max: 8,
+    emoji: '🃏',
   },
 }[GAME];
 

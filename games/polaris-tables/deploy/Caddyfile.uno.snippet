@@ -1,0 +1,10 @@
+	# ------------------------------------------------ UNO 纸牌（/uno/）
+	redir /uno /uno/ 308
+	handle_path /uno/* {
+		reverse_proxy 127.0.0.1:3004 {
+			transport http {
+				read_timeout 1h
+				write_timeout 1h
+			}
+		}
+	}

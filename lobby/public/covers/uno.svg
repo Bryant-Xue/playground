@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" role="img" aria-label="UNO 纸牌封面：深绿绒布牌桌上的四色扇形 UNO 牌与金色 UNO 气泡">
+  <defs>
+    <radialGradient id="felt" cx="50%" cy="38%" r="80%">
+      <stop offset="0" stop-color="#1d6b52"/>
+      <stop offset=".55" stop-color="#0f4636"/>
+      <stop offset="1" stop-color="#06241c"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f6dc9a"/>
+      <stop offset="1" stop-color="#c8913a"/>
+    </linearGradient>
+    <linearGradient id="c-red" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#e34252"/>
+      <stop offset="1" stop-color="#8f1b28"/>
+    </linearGradient>
+    <linearGradient id="c-blue" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2f7ee0"/>
+      <stop offset="1" stop-color="#174280"/>
+    </linearGradient>
+    <linearGradient id="c-green" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#22a56a"/>
+      <stop offset="1" stop-color="#0f5938"/>
+    </linearGradient>
+    <linearGradient id="c-yellow" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#e9a926"/>
+      <stop offset="1" stop-color="#9c630c"/>
+    </linearGradient>
+    <linearGradient id="c-wild" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#272e42"/>
+      <stop offset="1" stop-color="#0e121c"/>
+    </linearGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="10" stdDeviation="10" flood-color="#000" flood-opacity=".48"/>
+    </filter>
+    <radialGradient id="glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#f6dc9a" stop-opacity=".34"/>
+      <stop offset="1" stop-color="#f6dc9a" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="640" height="400" fill="url(#felt)"/>
+  <!-- 背景方向环 -->
+  <ellipse cx="320" cy="235" rx="235" ry="126" fill="url(#glow)"/>
+  <ellipse cx="320" cy="220" rx="215" ry="118" fill="none" stroke="#f6dc9a" stroke-opacity=".16" stroke-width="2" stroke-dasharray="10 10"/>
+
+  <!-- 扇形 UNO 手牌 -->
+  <g transform="translate(320 315)" filter="url(#shadow)">
+    <!-- 蓝 ⇄ -->
+    <g transform="rotate(-28) translate(-54 -212)">
+      <rect width="108" height="156" rx="14" fill="url(#c-blue)" stroke="#fff7e4" stroke-width="3.5"/>
+      <ellipse cx="54" cy="78" rx="38" ry="56" transform="rotate(-24 54 78)" fill="none" stroke="#fff7e4" stroke-opacity=".68" stroke-width="2.5"/>
+      <text x="14" y="32" font-family="-apple-system, sans-serif" font-size="22" font-weight="900" fill="#fffaf0">⇄</text>
+      <text x="54" y="96" text-anchor="middle" font-family="-apple-system, sans-serif" font-size="48" font-weight="900" fill="#fffdf8">⇄</text>
+    </g>
+    <!-- 绿 7 -->
+    <g transform="rotate(-14) translate(-54 -224)">
+      <rect width="108" height="156" rx="14" fill="url(#c-green)" stroke="#fff7e4" stroke-width="3.5"/>
+      <ellipse cx="54" cy="78" rx="38" ry="56" transform="rotate(-24 54 78)" fill="none" stroke="#fff7e4" stroke-opacity=".68" stroke-width="2.5"/>
+      <text x="15" y="32" font-family="-apple-system, sans-serif" font-size="22" font-weight="900" fill="#fffaf0">7</text>
+      <text x="54" y="98" text-anchor="middle" font-family="-apple-system, sans-serif" font-size="54" font-weight="900" fill="#fffdf8">7</text>
+    </g>
+    <!-- 红 +2 -->
+    <g transform="rotate(0) translate(-54 -230)">
+      <rect width="108" height="156" rx="14" fill="url(#c-red)" stroke="#fff7e4" stroke-width="3.5"/>
+      <ellipse cx="54" cy="78" rx="38" ry="56" transform="rotate(-24 54 78)" fill="none" stroke="#fff7e4" stroke-opacity=".75" stroke-width="2.5"/>
+      <text x="13" y="32" font-family="-apple-system, sans-serif" font-size="20" font-weight="900" fill="#fffaf0">+2</text>
+      <text x="54" y="95" text-anchor="middle" font-family="-apple-system, sans-serif" font-size="44" font-weight="900" fill="#fffdf8">+2</text>
+    </g>
+    <!-- 黄 ⊘ -->
+    <g transform="rotate(14) translate(-54 -224)">
+      <rect width="108" height="156" rx="14" fill="url(#c-yellow)" stroke="#fff7e4" stroke-width="3.5"/>
+      <ellipse cx="54" cy="78" rx="38" ry="56" transform="rotate(-24 54 78)" fill="none" stroke="#fff7e4" stroke-opacity=".68" stroke-width="2.5"/>
+      <text x="14" y="32" font-family="-apple-system, sans-serif" font-size="22" font-weight="900" fill="#fffaf0">⊘</text>
+      <text x="54" y="96" text-anchor="middle" font-family="-apple-system, sans-serif" font-size="48" font-weight="900" fill="#fffdf8">⊘</text>
+    </g>
+    <!-- 万能 +4 -->
+    <g transform="rotate(28) translate(-54 -212)">
+      <rect width="108" height="156" rx="14" fill="url(#c-wild)" stroke="#f6dc9a" stroke-width="3.5"/>
+      <ellipse cx="54" cy="78" rx="36" ry="52" transform="rotate(-24 54 78)" fill="none" stroke="#f6dc9a" stroke-width="2.5"/>
+      <g transform="translate(54 78) rotate(-24)">
+        <path d="M-24 0 A24 34 0 0 1 0 -34 L0 0 Z" fill="#e34252"/>
+        <path d="M0 -34 A24 34 0 0 1 24 0 L0 0 Z" fill="#2f7ee0"/>
+        <path d="M24 0 A24 34 0 0 1 0 34 L0 0 Z" fill="#22a56a"/>
+        <path d="M0 34 A24 34 0 0 1 -24 0 L0 0 Z" fill="#e9a926"/>
+      </g>
+      <text x="13" y="32" font-family="-apple-system, sans-serif" font-size="20" font-weight="900" fill="#f6dc9a">+4</text>
+      <text x="54" y="92" text-anchor="middle" font-family="-apple-system, sans-serif" font-size="36" font-weight="900" fill="#ffffff" stroke="#141824" stroke-width="5" paint-order="stroke">+4</text>
+    </g>
+  </g>
+
+  <!-- 金色 UNO! 气泡 -->
+  <g transform="translate(466 64)" filter="url(#shadow)">
+    <path d="M0 26a26 26 0 0 1 26-26h74a26 26 0 0 1 26 26v18a26 26 0 0 1-26 26H44l-20 18 4-18H26A26 26 0 0 1 0 44z" fill="url(#gold)"/>
+    <text x="63" y="46" text-anchor="middle" font-family="-apple-system, 'PingFang SC', sans-serif" font-size="24" font-weight="900" fill="#3a2508">UNO!</text>
+  </g>
+</svg>

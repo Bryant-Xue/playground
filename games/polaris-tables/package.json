@@ -13,7 +13,7 @@
   ],
   "scripts": {
     "build": "npm run build -w @pt/shared && npm run build -w @pt/server && npm run build:clients",
-    "build:clients": "GAME=swim npm run build -w @pt/client && GAME=pig npm run build -w @pt/client && GAME=bell npm run build -w @pt/client",
+    "build:clients": "GAME=swim npm run build -w @pt/client && GAME=pig npm run build -w @pt/client && GAME=bell npm run build -w @pt/client && GAME=uno npm run build -w @pt/client",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "vitest run",
     "test:unit": "vitest run packages/shared",
@@ -21,7 +21,8 @@
     "test:e2e": "playwright test",
     "sim": "tsx scripts/simulate.ts",
     "dev:swim": "GAME=swim PORT=3001 tsx watch packages/server/src/index.ts",
-    "dev:pig": "GAME=pig PORT=3002 tsx watch packages/server/src/index.ts"
+    "dev:pig": "GAME=pig PORT=3002 tsx watch packages/server/src/index.ts",
+    "dev:uno": "GAME=uno PORT=3004 tsx watch packages/server/src/index.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.64.0",

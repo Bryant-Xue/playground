@@ -149,6 +149,35 @@
         "url": "/splendor/room/{code}"
       },
       "cover": "covers/splendor.webp"
+    },
+    {
+      "id": "uno",
+      "name": "UNO 纸牌",
+      "subtitle": "UNO",
+      "path": "/uno/",
+      "summary": "经典四色接龙：同色同点出牌，跳过、反转、+2/+4 叠加互坑——剩最后一张高喊 UNO，率先出光获胜。",
+      "players": {
+        "min": 2,
+        "max": 8
+      },
+      "duration": "8–15 分钟",
+      "tags": [
+        "支持电脑玩家",
+        "AI 陪玩",
+        "经典纸牌"
+      ],
+      "accent": "#e34252",
+      "cover": "covers/uno.svg",
+      "health": {
+        "url": "http://127.0.0.1:3004/healthz",
+        "roomsField": "rooms"
+      },
+      "room": {
+        "pattern": "^[A-HJ-NP-Z2-9]{6}$",
+        "lookup": "http://127.0.0.1:3004/api/room/{code}",
+        "url": "/uno/room/{code}"
+      },
+      "maintenance": false
     }
   ]
 }

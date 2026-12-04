@@ -16,6 +16,7 @@
 #   /pig/*           贪心猪（pig-dice.service，127.0.0.1:3002）
 #   /bell/*          夜市抢铃（bell-rush.service，127.0.0.1:3003）
 #   /splendor/*      璀璨宝石（polaris-splendor.service，127.0.0.1:36104）
+#   /uno/*           UNO 纸牌（uno.service，127.0.0.1:3004）
 #
 # 加新游戏：复制下面任意一个游戏段，改路径和端口；再在 games.json 里加一项。
 # 修改后：sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy
@@ -85,6 +86,17 @@ http://playground.polaris-vi.org:18081 {
 	redir /splendor /splendor/ 308
 	handle_path /splendor/* {
 		reverse_proxy 127.0.0.1:36104 {
+			transport http {
+				read_timeout 1h
+				write_timeout 1h
+			}
+		}
+	}
+
+	# ------------------------------------------------ UNO 纸牌（/uno/）
+	redir /uno /uno/ 308
+	handle_path /uno/* {
+		reverse_proxy 127.0.0.1:3004 {
 			transport http {
 				read_timeout 1h
 				write_timeout 1h
