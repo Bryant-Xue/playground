@@ -20,6 +20,7 @@ type NameOf = (id: string | null | undefined) => string;
 export function describeUnoEvent(event: UnoEvent, nameOf: NameOf): string | null {
   switch (event.type) {
     case 'GAME_STARTED':
+      if (!event.firstCard) return null;
       return `开局翻出 ${unoCardLabel(event.firstCard)}（当前${UNO_COLOR_NAME[event.activeColor]}色），由 ${nameOf(event.firstPlayerId)} 先手`;
     case 'CARD_PLAYED': {
       const extra = event.pendingDraw > 0 ? `，累计罚抽 +${event.pendingDraw}` : '';

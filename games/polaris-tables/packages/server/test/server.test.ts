@@ -3,7 +3,7 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { io as connect, type Socket } from 'socket.io-client';
-import { decidePig, decideSwim, type PigView, type SwimView } from '@pt/shared';
+import { decidePig, decideSwim, decideUno, seededRng, type PigView, type SwimView, type UnoView } from '@pt/shared';
 import { createApp, type AppInstance } from '../src/index.js';
 import type { ServerConfig } from '../src/config.js';
 
@@ -324,4 +324,34 @@ describe('夜市抢铃', () => {
       for (const c of win?.candidates ?? []) expect(Date.now() - c.effectiveAt).toBeLessThan(5000);
     }
   }, 90_000);
+});
+
+describe('UNO 纸牌', () => {
+  it('真人与电脑玩家联机打完一整局，手牌严格隔离', async () => {
+    const { url } = await boot({ game: 'uno' });
+    const a = await client(url);
+    const created = await a.emit<{ room: { code: string } }>('room:create', { nickname: '真人' });
+    expect(created.ok).toBe(true);
+    for (const level of ['easy', 'normal', 'hard']) {
+      expect((await a.emit('room:addBot', { level })).ok).toBe(true);
+    }
+    expect((await a.emit('room:start')).ok).toBe(true);
+    const rng = seededRng(77);
+    const tick = setInterval(async () => {
+      const v = a.last<UnoView>();
+      if (v?.canAct) {
+        const action = decideUno(v, 'normal', rng);
+        if (action) await a.emit('game:action', { action, requestId: `u${v.version}` });
+      }
+    }, 20);
+    try {
+      await until(() => a.last<UnoView>()?.phase === 'GAME_OVER', 30_000);
+    } finally {
+      clearInterval(tick);
+    }
+    const last = a.last<UnoView>();
+    expect(last.phase).toBe('GAME_OVER');
+    expect(last.winnerId).toBeTruthy();
+    expect(last.seats.every((s) => !('hand' in s))).toBe(true);
+  }, 35_000);
 });

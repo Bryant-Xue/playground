@@ -56,11 +56,11 @@ function num(value: string | undefined, fallback: number): number {
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env, useDotEnv = env === process.env): ServerConfig {
   if (useDotEnv) loadDotEnv(env);
-  const game = env.GAME === 'pig' ? 'pig' : env.GAME === 'bell' ? 'bell' : 'swim';
+  const game = env.GAME === 'pig' ? 'pig' : env.GAME === 'bell' ? 'bell' : env.GAME === 'uno' ? 'uno' : 'swim';
   const key = env.DEEPSEEK_API_KEY?.trim();
   return {
     game,
-    port: num(env.PORT, { swim: 3001, pig: 3002, bell: 3003 }[game]),
+    port: num(env.PORT, { swim: 3001, pig: 3002, bell: 3003, uno: 3004 }[game]),
     host: env.HOST || '127.0.0.1',
     serveClientDir: env.SERVE_CLIENT_DIR || null,
     disconnectGraceMs: num(env.DISCONNECT_GRACE_MS, 60_000),

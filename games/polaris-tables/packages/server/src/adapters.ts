@@ -57,6 +57,22 @@ import {
   setBellOnline,
   BELL_MAX_PLAYERS,
   BELL_MIN_PLAYERS,
+  applyUnoAction,
+  buildUnoView,
+  createUnoGame,
+  decideUno,
+  DEFAULT_UNO_CONFIG,
+  describeUnoEvent,
+  handleUnoTimeout,
+  parseUnoAction,
+  removeUnoPlayer,
+  sanitizeUnoConfig,
+  searchUno,
+  setUnoOnline,
+  UNO_COLOR_NAME,
+  UNO_MAX_PLAYERS,
+  UNO_MIN_PLAYERS,
+  unoCardLabel,
   type BellState,
   type BellView,
   type BotLevel,
@@ -67,6 +83,8 @@ import {
   type Rng,
   type SwimState,
   type SwimView,
+  type UnoState,
+  type UnoView,
 } from '@pt/shared';
 
 type NameOf = (id: string | null | undefined) => string;
@@ -352,6 +370,77 @@ export const bellAdapter: GameAdapter = {
   },
 };
 
+/* -------------------------------------------------------------------------- */
+/*                                  UNO 纸牌                                   */
+/* -------------------------------------------------------------------------- */
+
+const UNO_RULES = `你正以玩家身份在玩「UNO 纸牌」。每人开局发手牌，轮流打出与桌面顶部同色、同点数/功能或万能牌，无牌可出则摸牌。+2 / +4 可让下家罚摸（开启叠加时可用同级或更强罚牌接力），最先出完手牌的人获胜。`;
+
+export const unoAdapter: GameAdapter = {
+  id: 'uno',
+  title: 'UNO 纸牌',
+  minPlayers: UNO_MIN_PLAYERS,
+  maxPlayers: UNO_MAX_PLAYERS,
+  defaultConfig: { ...DEFAULT_UNO_CONFIG },
+  sanitizeConfig: (input) => sanitizeUnoConfig(input) as unknown as Record<string, unknown>,
+  create: (players, config, rng, now) => createUnoGame(players, config, rng, now),
+  apply: (state, playerId, action, now, rng) => applyUnoAction(state as UnoState, playerId, action as never, now, rng),
+  parseAction: parseUnoAction,
+  timeout: (state, now, rng) => handleUnoTimeout(state as UnoState, now, rng),
+  remove: (state, playerId, now) => removeUnoPlayer(state as UnoState, playerId, now),
+  setOnline: (state, playerId, online) => setUnoOnline(state as UnoState, playerId, online),
+  view: (state, playerId, now) => buildUnoView(state as UnoState, playerId, now),
+  deadline: (state) => (state as UnoState).deadline,
+  isOver: (state) => (state as UnoState).phase === 'GAME_OVER',
+  seatIds: (state) => (state as UnoState).seats.map((s) => s.id),
+  actor: (state) => {
+    const s = state as UnoState;
+    return s.phase === 'TURN' ? (s.seats[s.currentIdx]?.id ?? null) : null;
+  },
+  decide: (view, level, rng) => decideUno(view as UnoView, level, rng),
+  candidates: (view, rng) =>
+    searchUno(view as UnoView, rng)
+      .slice(0, 5)
+      .map((c) => ({ action: c.action, label: c.label, metric: `策略评分 ${c.score}` })),
+  describeView: (view, nameOf) => {
+    const v = view as UnoView;
+    const seats = v.seats
+      .map((s) => `${s.id === v.myId ? '你' : nameOf(s.id)}：${s.left ? '已离开' : `剩 ${s.handCount} 张`}`)
+      .join('；');
+    return [
+      `桌面顶部：${unoCardLabel(v.topCard)}，当前花色：${UNO_COLOR_NAME[v.activeColor]}，方向：${v.direction === 1 ? '顺时针' : '逆时针'}`,
+      v.pendingDraw > 0 ? `当前累计罚抽：+${v.pendingDraw} 张` : '',
+      `你的手牌（${v.myHand.length} 张）：${v.myHand.map(unoCardLabel).join('、')}`,
+      `各家情况：${seats}`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+  },
+  rules: UNO_RULES,
+  describeEvent: (event, nameOf) => describeUnoEvent(event as never, nameOf),
+  notable: (event, nameOf, botId) => {
+    const e = event as { type: string } & Record<string, unknown>;
+    if (e.type === 'UNO_CALLED') return `${e.playerId === botId ? '你自己' : nameOf(e.playerId as string)}喊了 UNO，只剩最后一张牌！`;
+    if (e.type === 'CARD_PLAYED' && (e.pendingDraw as number) >= 4) {
+      return `${e.playerId === botId ? '你自己' : nameOf(e.playerId as string)}叠出了 +${e.pendingDraw} 罚抽`;
+    }
+    if (e.type === 'GAME_OVER') return describeUnoEvent(event as never, nameOf);
+    return null;
+  },
+  phrases: phrasesFor('uno'),
+  taunts: tauntsFor('uno'),
+  thinkMs: (_view, level, rng) => {
+    const base = level === 'easy' ? 1150 : level === 'normal' ? 950 : 850;
+    return Math.round(base * (0.75 + rng() * 0.5));
+  },
+  settleMs: (events) => {
+    const ev = events as { type: string }[];
+    if (ev.some((e) => e.type === 'UNO_CALLED')) return 900;
+    if (ev.some((e) => e.type === 'CARD_PLAYED' || e.type === 'DREW_CARDS')) return 480;
+    return 0;
+  },
+};
+
 export function adapterFor(game: GameId): GameAdapter {
-  return game === 'pig' ? pigAdapter : game === 'bell' ? bellAdapter : swimAdapter;
+  return game === 'pig' ? pigAdapter : game === 'bell' ? bellAdapter : game === 'uno' ? unoAdapter : swimAdapter;
 }
