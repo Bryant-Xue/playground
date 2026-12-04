@@ -8,7 +8,7 @@
 /** 返回 [0, 1) 的随机数 */
 export type Rng = () => number;
 
-export type GameId = 'swim' | 'pig' | 'bell';
+export type GameId = 'swim' | 'pig' | 'bell' | 'uno';
 export type BotLevel = 'easy' | 'normal' | 'hard' | 'ai';
 export const BOT_LEVELS: readonly BotLevel[] = ['easy', 'normal', 'hard', 'ai'];
 /** 电脑玩家的名字（与吹牛扑克同一套） */
