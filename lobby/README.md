@@ -11,6 +11,7 @@
 | `/pig/*` | 贪心猪（systemd `pig-dice`，127.0.0.1:3002） |
 | `/bell/*` | 夜市抢铃（systemd `bell-rush`，127.0.0.1:3003） |
 | `/splendor/*` | 璀璨宝石（systemd `polaris-splendor`，127.0.0.1:36104） |
+| `/uno/*` | UNO 纸牌（systemd `uno`，127.0.0.1:3004） |
 
 ## 加一个新游戏
 

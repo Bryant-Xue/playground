@@ -10,7 +10,7 @@
 |---|---|
 | [`lobby/`](./lobby) | 游戏大厅（静态前端 + 零依赖 Node.js 健康检查与房间路由后端） |
 | [`games/bluff-cards/`](./games/bluff-cards) | **吹牛扑克（Bluff Cards）** — 心理博弈纸牌游戏（`/bluff/`） |
-| [`games/polaris-tables/`](./games/polaris-tables) | 多款轻量桌游合集：**游泳31（Schwimmen）**（`/swim/`）、**贪心猪（Pig Dice）**（`/pig/`）、**夜市抢铃（Night Market Snap）**（`/bell/`） |
+| [`games/polaris-tables/`](./games/polaris-tables) | 多款轻量桌游合集：**游泳31（Schwimmen）**（`/swim/`）、**贪心猪（Pig Dice）**（`/pig/`）、**夜市抢铃（Night Market Snap）**（`/bell/`）、**UNO 纸牌**（`/uno/`） |
 | [`games/polaris-splendor/`](./games/polaris-splendor) | **璀璨宝石（Splendor）** — 文艺复兴宝石策略桌游（`/splendor/`） |
 
 ## 环境变量说明
