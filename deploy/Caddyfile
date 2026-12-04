@@ -1,0 +1,134 @@
+# ---------------------------------------------------------------------------
+# playground.polaris-vi.org —— 游戏大厅 + 各游戏子路径
+#
+#   /                大厅静态页（/srv/playground-lobby/public）
+#   /lobby-api/*     大厅后端（playground-lobby.service，127.0.0.1:3100）
+#   /bluff/*         吹牛扑克（bluff-cards.service，127.0.0.1:3000，去掉前缀后转发）
+#   /swim/*          游泳31（swim31.service，127.0.0.1:3001）
+#   /pig/*           贪心猪（pig-dice.service，127.0.0.1:3002）
+#   /bell/*          夜市抢铃（bell-rush.service，127.0.0.1:3003）
+#   /room/*          旧邀请链接 → 302 到 /bluff/room/*
+#
+# 加新游戏：复制下面「吹牛扑克」那一段，改路径和端口；再在 games.json 里加一项。
+# 修改后：sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy
+# ---------------------------------------------------------------------------
+
+playground.polaris-vi.org {
+	encode zstd gzip
+
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options SAMEORIGIN
+		Referrer-Policy strict-origin-when-cross-origin
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+
+	# Service Worker 必须实时更新，避免玩家卡在旧版本
+	@sw path /sw.js /*/sw.js
+	header @sw Cache-Control "no-cache"
+
+	# ------------------------------------------------ 吹牛扑克（/bluff/）
+	redir /bluff /bluff/ 308
+	handle_path /bluff/* {
+		reverse_proxy 127.0.0.1:3000 {
+			transport http {
+				read_timeout 1h
+				write_timeout 1h
+			}
+		}
+	}
+
+	# 旧邀请链接：/room/ABCDEF → /bluff/room/ABCDEF（保留查询参数）
+	@legacyRoom path /room /room/*
+	redir @legacyRoom /bluff{uri} 302
+
+	# 兼容：吹牛扑克还在根路径时的旧前端（浏览器里的旧 Service Worker 缓存）
+	# 仍会连根路径的 socket.io / api，这里继续转给吹牛扑克，避免打断对局。
+	@legacyBluff path /socket.io/* /api/* /healthz /music/*
+	handle @legacyBluff {
+		reverse_proxy 127.0.0.1:3000 {
+			transport http {
+				read_timeout 1h
+				write_timeout 1h
+			}
+		}
+	}
+
+	# ------------------------------------------------ 游泳31（/swim/）
+	redir /swim /swim/ 308
+	handle_path /swim/* {
+		reverse_proxy 127.0.0.1:3001 {
+			transport http {
+				read_timeout 1h
+				write_timeout 1h
+			}
+		}
+	}
+
+	# ------------------------------------------------ 贪心猪（/pig/）
+	redir /pig /pig/ 308
+	handle_path /pig/* {
+		reverse_proxy 127.0.0.1:3002 {
+			transport http {
+				read_timeout 1h
+				write_timeout 1h
+			}
+		}
+	}
+
+	# ------------------------------------------------ 夜市抢铃（/bell/）
+	redir /bell /bell/ 308
+	handle_path /bell/* {
+		reverse_proxy 127.0.0.1:3003 {
+			transport http {
+				read_timeout 1h
+				write_timeout 1h
+			}
+		}
+	}
+
+	# ------------------------------------------------ 新游戏模板
+	# redir /xxx /xxx/ 308
+	# handle_path /xxx/* {
+	# 	reverse_proxy 127.0.0.1:3001
+	# }
+
+	# ------------------------------------------------ 大厅
+	handle /lobby-api/* {
+		reverse_proxy 127.0.0.1:3100
+	}
+
+	handle {
+		root * /srv/playground-lobby/public
+		# 大厅文件很小，统一走协商缓存（ETag），发版后立刻生效；图标/封面可以缓存久一点
+		@revalidate not path /icons/* /covers/*
+		header @revalidate Cache-Control "no-cache"
+		header /icons/* Cache-Control "public, max-age=86400"
+		header /covers/* Cache-Control "public, max-age=3600"
+		header /manifest.webmanifest Content-Type "application/manifest+json"
+		file_server
+	}
+
+	handle_errors {
+		root * /srv/playground-lobby/public
+		@notFound expression {err.status_code} == 404
+		handle @notFound {
+			rewrite * /404.html
+			file_server
+		}
+		# 游戏进程挂了 / 正在重启：浏览器打开页面时给一个好看的维护页（接口、WebSocket 照常返回错误码）
+		@gameDown expression `{err.status_code} >= 502 && {http.request.header.Accept}.contains("text/html")`
+		handle @gameDown {
+			rewrite * /maintenance.html
+			file_server
+		}
+	}
+
+	log {
+		output file /var/log/caddy/bluff-cards.log {
+			roll_size 10mb
+			roll_keep 5
+		}
+	}
+}

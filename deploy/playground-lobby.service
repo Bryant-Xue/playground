@@ -1,0 +1,18 @@
+[Unit]
+Description=Polaris 游乐场 · 游戏大厅后端（列表 + 健康检查 + 快速加入）
+After=network.target
+
+[Service]
+Type=simple
+User=polaris-playground
+WorkingDirectory=/srv/playground-lobby
+Environment=PORT=3100
+Environment=HOST=127.0.0.1
+ExecStart=/usr/bin/env node /srv/playground-lobby/server.mjs
+Restart=always
+RestartSec=3
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

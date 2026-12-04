@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" role="img" aria-label="贪心猪封面：两颗骰子，其中一颗的 1 点是猪鼻子">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="40%" r="80%"><stop offset="0" stop-color="#7a2d5c"/><stop offset=".6" stop-color="#3e1c32"/><stop offset="1" stop-color="#1a0c16"/></radialGradient>
+    <linearGradient id="die" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#ece2ea"/></linearGradient>
+    <linearGradient id="pink" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe0e8"/><stop offset="1" stop-color="#ff9ab3"/></linearGradient>
+    <filter id="sh" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="12" stdDeviation="12" flood-color="#000" flood-opacity=".45"/></filter>
+  </defs>
+  <rect width="640" height="400" fill="url(#bg)"/>
+  <g fill="#ffce6b" opacity=".18"><circle cx="70" cy="60" r="4"/><circle cx="560" cy="90" r="5"/><circle cx="600" cy="300" r="3"/><circle cx="40" cy="330" r="5"/><circle cx="330" cy="40" r="3"/></g>
+  <g filter="url(#sh)" transform="translate(170 120) rotate(-12)">
+    <rect width="150" height="150" rx="34" fill="url(#die)"/>
+    <g fill="#2a1220"><circle cx="40" cy="40" r="13"/><circle cx="110" cy="40" r="13"/><circle cx="75" cy="75" r="13"/><circle cx="40" cy="110" r="13"/><circle cx="110" cy="110" r="13"/></g>
+  </g>
+  <g filter="url(#sh)" transform="translate(340 110) rotate(10)">
+    <rect width="150" height="150" rx="34" fill="url(#pink)"/>
+    <ellipse cx="75" cy="78" rx="38" ry="28" fill="#ff7a9c" stroke="#d94d75" stroke-width="5"/>
+    <ellipse cx="61" cy="78" rx="8" ry="11" fill="#7a1f3a"/><ellipse cx="89" cy="78" rx="8" ry="11" fill="#7a1f3a"/>
+  </g>
+  <g transform="translate(520 318)" filter="url(#sh)"><rect x="-66" y="-26" width="132" height="52" rx="26" fill="#ffce6b"/><text x="0" y="10" font-family="Avenir Next,Arial,sans-serif" font-size="26" font-weight="800" text-anchor="middle" fill="#2a1600">再掷？</text></g>
+  <g transform="translate(110 320)" filter="url(#sh)"><rect x="-58" y="-26" width="116" height="52" rx="26" fill="#ff8fab"/><text x="0" y="10" font-family="Avenir Next,Arial,sans-serif" font-size="26" font-weight="800" text-anchor="middle" fill="#380a1c">收手！</text></g>
+</svg>

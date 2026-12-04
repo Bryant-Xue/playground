@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" role="img" aria-label="游泳31封面：湖面上漂着三张扑克牌和一个游泳圈">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#14506b"/><stop offset=".6" stop-color="#0b3247"/><stop offset="1" stop-color="#061a26"/></linearGradient>
+    <linearGradient id="water" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2aa6c2" stop-opacity=".55"/><stop offset="1" stop-color="#0a3a52" stop-opacity=".9"/></linearGradient>
+    <linearGradient id="face" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e8eef2"/></linearGradient>
+    <filter id="sh" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="10" stdDeviation="10" flood-color="#000" flood-opacity=".45"/></filter>
+    <radialGradient id="glow" cx="50%" cy="40%" r="55%"><stop offset="0" stop-color="#62d6e8" stop-opacity=".35"/><stop offset="1" stop-color="#62d6e8" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="640" height="400" fill="url(#sky)"/>
+  <rect width="640" height="400" fill="url(#glow)"/>
+  <g filter="url(#sh)">
+    <g transform="translate(212 92) rotate(-14)"><rect width="104" height="146" rx="12" fill="url(#face)"/><text x="12" y="34" font-family="Georgia,serif" font-size="30" font-weight="700" fill="#d63649">A</text><text x="52" y="100" font-size="52" text-anchor="middle" fill="#d63649">♥</text></g>
+    <g transform="translate(268 78)"><rect width="104" height="146" rx="12" fill="url(#face)"/><text x="12" y="34" font-family="Georgia,serif" font-size="30" font-weight="700" fill="#d63649">K</text><text x="52" y="100" font-size="52" text-anchor="middle" fill="#d63649">♥</text></g>
+    <g transform="translate(330 96) rotate(13)"><rect width="104" height="146" rx="12" fill="url(#face)"/><text x="10" y="34" font-family="Georgia,serif" font-size="28" font-weight="700" fill="#d63649">10</text><text x="52" y="100" font-size="52" text-anchor="middle" fill="#d63649">♥</text></g>
+  </g>
+  <g transform="translate(468 70)" filter="url(#sh)"><rect x="-44" y="-24" width="88" height="48" rx="24" fill="#ffb166"/><text x="0" y="10" font-family="Avenir Next,Arial,sans-serif" font-size="28" font-weight="800" text-anchor="middle" fill="#2a1600">31!</text></g>
+  <path d="M0 250 Q40 236 80 250 T160 250 T240 250 T320 250 T400 250 T480 250 T560 250 T640 250 V400 H0Z" fill="url(#water)"/>
+  <path d="M0 282 Q40 270 80 282 T160 282 T240 282 T320 282 T400 282 T480 282 T560 282 T640 282" fill="none" stroke="#a0ecf6" stroke-opacity=".35" stroke-width="3"/>
+  <path d="M0 318 Q40 306 80 318 T160 318 T240 318 T320 318 T400 318 T480 318 T560 318 T640 318" fill="none" stroke="#a0ecf6" stroke-opacity=".2" stroke-width="3"/>
+  <g transform="translate(140 300)"><circle r="34" fill="none" stroke="#ff6b6b" stroke-width="16"/><circle r="34" fill="none" stroke="#fff" stroke-width="16" stroke-dasharray="26 27"/></g>
+</svg>

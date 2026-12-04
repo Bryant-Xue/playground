@@ -1,0 +1,154 @@
+{
+  "$comment": "大厅游戏列表。加新游戏：在 games 里追加一项，大厅后端约 10 秒内自动重新读取，无需重启。字段说明见 README.md。",
+  "site": {
+    "name": "Polaris 游乐场",
+    "tagline": "和朋友开个房间，或者让电脑玩家陪你玩一局。"
+  },
+  "games": [
+    {
+      "id": "bluff",
+      "name": "吹牛扑克",
+      "subtitle": "Bluff Cards",
+      "path": "/bluff/",
+      "summary": "扣下牌、报个点数，真真假假全凭一张嘴——看穿谎言，先出完手牌的人赢。",
+      "players": {
+        "min": 2,
+        "max": 6
+      },
+      "duration": "10–20 分钟",
+      "tags": [
+        "支持电脑玩家",
+        "AI 陪玩",
+        "心理博弈"
+      ],
+      "accent": "#e0b25b",
+      "cover": "covers/bluff.svg",
+      "health": {
+        "url": "http://127.0.0.1:3000/healthz",
+        "roomsField": "rooms"
+      },
+      "room": {
+        "pattern": "^[A-HJ-NP-Z2-9]{6}$",
+        "lookup": "http://127.0.0.1:3000/api/room/{code}",
+        "url": "/bluff/room/{code}"
+      },
+      "maintenance": false
+    },
+    {
+      "id": "swim",
+      "name": "游泳31",
+      "subtitle": "Schwimmen",
+      "path": "/swim/",
+      "summary": "德国民间纸牌：换牌凑 31 分，觉得稳了就敲门——分最低的丢命，命没了就下水游泳。",
+      "players": {
+        "min": 2,
+        "max": 8
+      },
+      "duration": "10–20 分钟",
+      "tags": [
+        "支持电脑玩家",
+        "AI 陪玩",
+        "传统纸牌"
+      ],
+      "accent": "#62d6e8",
+      "cover": "covers/swim.svg",
+      "health": {
+        "url": "http://127.0.0.1:3001/healthz",
+        "roomsField": "rooms"
+      },
+      "room": {
+        "pattern": "^[A-HJ-NP-Z2-9]{6}$",
+        "lookup": "http://127.0.0.1:3001/api/room/{code}",
+        "url": "/swim/room/{code}"
+      },
+      "maintenance": false
+    },
+    {
+      "id": "pig",
+      "name": "贪心猪",
+      "subtitle": "Pig Dice",
+      "path": "/pig/",
+      "summary": "掷骰子攒分，掷出 1 就白干——见好就收还是再赌一把？先存够分的人开启最后一轮。",
+      "players": {
+        "min": 2,
+        "max": 8
+      },
+      "duration": "10–15 分钟",
+      "tags": [
+        "支持电脑玩家",
+        "AI 陪玩",
+        "骰子"
+      ],
+      "accent": "#ff8fab",
+      "cover": "covers/pig.svg",
+      "health": {
+        "url": "http://127.0.0.1:3002/healthz",
+        "roomsField": "rooms"
+      },
+      "room": {
+        "pattern": "^[A-HJ-NP-Z2-9]{6}$",
+        "lookup": "http://127.0.0.1:3002/api/room/{code}",
+        "url": "/pig/room/{code}"
+      },
+      "maintenance": false
+    },
+    {
+      "id": "bell",
+      "name": "夜市抢铃",
+      "subtitle": "Night Market Snap",
+      "path": "/bell/",
+      "summary": "轮流翻小吃牌，两堆一模一样就抢着拍铃——手快有、手慢无；老板盯着的时候可别乱拍。",
+      "players": {
+        "min": 2,
+        "max": 8
+      },
+      "duration": "6–15 分钟",
+      "tags": [
+        "支持电脑玩家",
+        "AI 陪玩",
+        "拼手速"
+      ],
+      "accent": "#ffc44d",
+      "cover": "covers/bell.svg",
+      "health": {
+        "url": "http://127.0.0.1:3003/healthz",
+        "roomsField": "rooms"
+      },
+      "room": {
+        "pattern": "^[A-HJ-NP-Z2-9]{6}$",
+        "lookup": "http://127.0.0.1:3003/api/room/{code}",
+        "url": "/bell/room/{code}"
+      },
+      "maintenance": false
+    },
+    {
+      "id": "splendor",
+      "name": "璀璨宝石",
+      "subtitle": "Splendor",
+      "path": "/splendor/",
+      "summary": "文艺复兴宝石商战：收集宝石、购买发展卡、招揽贵族，先达目标声望者获胜。",
+      "players": {
+        "min": 2,
+        "max": 4
+      },
+      "duration": "15–30 分钟",
+      "tags": [
+        "支持电脑玩家",
+        "AI 陪玩",
+        "策略桌游"
+      ],
+      "accent": "#e2b85c",
+      "health": {
+        "url": "http://127.0.0.1:36104/healthz",
+        "roomsField": "rooms"
+      },
+      "maintenance": false,
+      "room": {
+        "pattern": "^[A-HJ-NP-Z2-9]{6}$",
+        "lookup": "http://127.0.0.1:36104/api/room/{code}",
+        "url": "/splendor/room/{code}"
+      },
+      "cover": "covers/splendor.webp"
+    }
+  ]
+}

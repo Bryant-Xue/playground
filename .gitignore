@@ -1,0 +1,21 @@
+# Dependencies
+node_modules/
+
+# Runtime generated files
+public/games.public.json
+public/games.public.json.tmp
+.splendor-online
+
+# Test & screenshot artifacts
+test-results/
+playwright-report/
+shots/
+
+# Environment & logs
+.env
+.env.*
+*.log
+
+# OS files
+.DS_Store
+Thumbs.db

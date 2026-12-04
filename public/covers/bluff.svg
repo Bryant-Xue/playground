@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" role="img" aria-label="吹牛扑克封面：扇形摊开的扑克牌与一个问号气泡">
+  <defs>
+    <radialGradient id="felt" cx="50%" cy="38%" r="80%">
+      <stop offset="0" stop-color="#1d6b52"/>
+      <stop offset=".55" stop-color="#0f4636"/>
+      <stop offset="1" stop-color="#06241c"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f6dc9a"/>
+      <stop offset="1" stop-color="#c8913a"/>
+    </linearGradient>
+    <linearGradient id="back" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8b2f3c"/>
+      <stop offset="1" stop-color="#4a1420"/>
+    </linearGradient>
+    <linearGradient id="face" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fffdf7"/>
+      <stop offset="1" stop-color="#efe7d6"/>
+    </linearGradient>
+    <pattern id="diamonds" width="14" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="14" height="14" fill="none"/>
+      <rect x="2" y="2" width="10" height="10" fill="none" stroke="#f6dc9a" stroke-opacity=".28" stroke-width="1.2"/>
+    </pattern>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="10" stdDeviation="10" flood-color="#000" flood-opacity=".45"/>
+    </filter>
+    <radialGradient id="glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#f6dc9a" stop-opacity=".35"/>
+      <stop offset="1" stop-color="#f6dc9a" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="640" height="400" fill="url(#felt)"/>
+  <!-- 桌面花纹 -->
+  <g fill="#ffffff" fill-opacity=".045" font-family="Georgia, 'Times New Roman', serif" font-size="34">
+    <text x="36" y="70">♠</text><text x="120" y="360">♥</text><text x="560" y="90">♣</text>
+    <text x="590" y="330">♦</text><text x="300" y="44">♦</text><text x="36" y="250">♣</text>
+  </g>
+  <ellipse cx="320" cy="250" rx="230" ry="120" fill="url(#glow)"/>
+
+  <!-- 扇形手牌 -->
+  <g transform="translate(320 300)" filter="url(#shadow)">
+    <g transform="rotate(-26) translate(-56 -210)">
+      <rect width="112" height="160" rx="12" fill="url(#back)" stroke="#f6dc9a" stroke-opacity=".7" stroke-width="2"/>
+      <rect x="9" y="9" width="94" height="142" rx="7" fill="url(#diamonds)" stroke="#f6dc9a" stroke-opacity=".45"/>
+    </g>
+    <g transform="rotate(-9) translate(-56 -222)">
+      <rect width="112" height="160" rx="12" fill="url(#back)" stroke="#f6dc9a" stroke-opacity=".7" stroke-width="2"/>
+      <rect x="9" y="9" width="94" height="142" rx="7" fill="url(#diamonds)" stroke="#f6dc9a" stroke-opacity=".45"/>
+    </g>
+    <g transform="rotate(9) translate(-56 -222)">
+      <rect width="112" height="160" rx="12" fill="url(#face)" stroke="#d9cdb3" stroke-width="1.5"/>
+      <text x="14" y="34" font-family="Georgia, 'Times New Roman', serif" font-size="26" font-weight="700" fill="#b3212f">K</text>
+      <text x="16" y="56" font-family="Georgia, serif" font-size="20" fill="#b3212f">♥</text>
+      <text x="56" y="108" text-anchor="middle" font-family="Georgia, serif" font-size="56" fill="#b3212f">♥</text>
+    </g>
+    <g transform="rotate(26) translate(-56 -210)">
+      <rect width="112" height="160" rx="12" fill="url(#face)" stroke="#d9cdb3" stroke-width="1.5"/>
+      <text x="14" y="34" font-family="Georgia, 'Times New Roman', serif" font-size="26" font-weight="700" fill="#1b1f2a">A</text>
+      <text x="16" y="56" font-family="Georgia, serif" font-size="20" fill="#1b1f2a">♠</text>
+      <text x="56" y="110" text-anchor="middle" font-family="Georgia, serif" font-size="60" fill="#1b1f2a">♠</text>
+    </g>
+  </g>
+
+  <!-- 「真的吗？」气泡 -->
+  <g transform="translate(468 70)" filter="url(#shadow)">
+    <path d="M0 26a26 26 0 0 1 26-26h70a26 26 0 0 1 26 26v18a26 26 0 0 1-26 26H44l-20 18 4-18H26A26 26 0 0 1 0 44z" fill="url(#gold)"/>
+    <text x="61" y="46" text-anchor="middle" font-family="-apple-system, 'PingFang SC', 'Noto Sans SC', sans-serif" font-size="22" font-weight="800" fill="#3a2508">真的？</text>
+  </g>
+  <!-- 筹码 -->
+  <g transform="translate(118 112)" filter="url(#shadow)">
+    <circle r="30" fill="#c8913a"/>
+    <circle r="30" fill="none" stroke="#fff6dc" stroke-width="6" stroke-dasharray="9 7.7"/>
+    <circle r="19" fill="#e9c372" stroke="#8a5a17" stroke-opacity=".5"/>
+    <text y="7" text-anchor="middle" font-family="-apple-system, 'PingFang SC', 'Noto Sans SC', sans-serif" font-size="18" font-weight="800" fill="#5a3a0c">吹</text>
+  </g>
+</svg>
