@@ -77,7 +77,7 @@ export function UnoCard({
   className?: string;
   style?: CSSProperties;
 }) {
-  const height = Math.round(width * 1.44);
+  const height = Math.round(width * 1.4);
   const glyph = cornerGlyph(card);
   const cornerSize = Math.max(10, Math.round(width * (glyph.length >= 2 ? 0.22 : 0.26)));
   const colorKey = card.type === 'color' ? card.color : card.chosenColor;
@@ -108,7 +108,7 @@ export function UnoCard({
 }
 
 export function UnoCardBack({ width = 58, className = '' }: { width?: number; className?: string }) {
-  const height = Math.round(width * 1.44);
+  const height = Math.round(width * 1.4);
   return (
     <div className={`uno-card uno-card-back ${className}`} style={{ width, height }} aria-hidden="true">
       <div className="uno-back-oval">
@@ -120,7 +120,7 @@ export function UnoCardBack({ width = 58, className = '' }: { width?: number; cl
 
 /** 飞行动画用的轻量牌面 HTML */
 export function unoCardHtml(card: UnoCardData | null, width = 44): string {
-  const h = Math.round(width * 1.44);
+  const h = Math.round(width * 1.4);
   if (!card) {
     return `<div class="uno-card uno-card-back" style="width:${width}px;height:${h}px"><div class="uno-back-oval"><span style="font-size:${Math.round(width * 0.24)}px">UNO</span></div></div>`;
   }
