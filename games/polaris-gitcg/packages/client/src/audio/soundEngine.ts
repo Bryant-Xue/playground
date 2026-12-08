@@ -21,21 +21,39 @@ export type SoundCue =
   | 'defeatMatch';
 
 const STORAGE_MUTE = 'polaris:gitcg:muted';
+const STORAGE_VOLUME = 'polaris:gitcg:volume';
 
 class GitcgSoundEngine {
   private ctx: AudioContext | null = null;
   private muted: boolean;
+  private volume: number;
 
   constructor() {
     try {
       this.muted = typeof localStorage !== 'undefined' && localStorage.getItem(STORAGE_MUTE) === '1';
+      const rawVol = typeof localStorage !== 'undefined' ? Number(localStorage.getItem(STORAGE_VOLUME)) : Number.NaN;
+      this.volume = Number.isFinite(rawVol) ? Math.min(1, Math.max(0, rawVol)) : 0.75;
     } catch {
       this.muted = false;
+      this.volume = 0.75;
     }
   }
 
   isMuted(): boolean {
     return this.muted;
+  }
+
+  getVolume(): number {
+    return this.volume;
+  }
+
+  setVolume(next: number): void {
+    this.volume = Math.min(1, Math.max(0, Number.isFinite(next) ? next : 0.75));
+    try {
+      if (typeof localStorage !== 'undefined') localStorage.setItem(STORAGE_VOLUME, String(this.volume));
+    } catch {
+      /* ignore */
+    }
   }
 
   setMuted(next: boolean): void {
@@ -48,7 +66,7 @@ class GitcgSoundEngine {
   }
 
   private ensureContext(): AudioContext | null {
-    if (this.muted || typeof window === 'undefined') return null;
+    if (this.muted || this.volume <= 0 || typeof window === 'undefined') return null;
     const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return null;
     if (!this.ctx) {
@@ -67,13 +85,14 @@ class GitcgSoundEngine {
   private tone(freq: number, dur: number, type: OscillatorType = 'triangle', gain = 0.08, delay = 0): void {
     const ctx = this.ensureContext();
     if (!ctx) return;
+    const scaledGain = Math.max(0.0002, gain * this.volume);
     const now = ctx.currentTime + delay;
     const osc = ctx.createOscillator();
     const g = ctx.createGain();
     osc.type = type;
     osc.frequency.setValueAtTime(freq, now);
     g.gain.setValueAtTime(0.0001, now);
-    g.gain.exponentialRampToValueAtTime(gain, now + 0.015);
+    g.gain.exponentialRampToValueAtTime(scaledGain, now + 0.014);
     g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
     osc.connect(g);
     g.connect(ctx.destination);
@@ -82,7 +101,7 @@ class GitcgSoundEngine {
   }
 
   play(cue: SoundCue): void {
-    if (this.muted) return;
+    if (this.muted || this.volume <= 0) return;
     switch (cue) {
       case 'draw':
         this.tone(520, 0.08, 'sine', 0.05);

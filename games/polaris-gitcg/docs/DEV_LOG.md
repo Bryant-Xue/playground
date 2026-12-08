@@ -83,3 +83,21 @@
 1. **视觉与动效精修**：接入更多专属召唤物/状态 SVG 纹章、手牌出牌飞入动画、骰子 3D/物理翻滚反馈，并支持窄屏移动端专属牌桌折叠布局。
 2. **玩家体验增强**：增加牌组导入分享码历史记录、对局回放播放器（基于服务端 `MatchReplayRecord`）、房间观战席位及内置 AI 练习对手（直接复用无头 `GitcgMatchSession`）。
 3. **长尾卡牌专项验证**：围绕热门流派（如妮露绽放、流浪者扩散、高频率元素转换、双场地/特技卡）补充专项回归用例并准备团队试玩部署。
+
+---
+
+## 阶段五开发与 Beta 内测准备记录（Alpha → Beta RC）
+
+### 1. 官方资源授权边界与本地素材自动化流程
+- 实测 `@gi-tcg/assets-manager@0.21.0`、`piovium/genius-invokation`、`piovium/deck-vision` 与 `https://static-data.piovium.org/api/v5`（`/data/v7.1.0/CHS/{characters,entities}`、`155` 角色 / `1,347` 实体、`/image/raw/{cardFace|icon|skillIcon|buffIcon}` 与 `?thumbnail=true`）。
+- 明确 HoYoverse 原画版权边界，严禁任何外部版权图片进入 Git 仓库；新增 `scripts/asset-pack.mjs` 支持 `template` / `import`（魔数+SHA-256 去重+`sips` 生成缩略图）/ 显式个人非商业 `sync --ack-personal-noncommercial` / 离线 `verify`，并在服务端实现 `assets-pack/` 自动挂载、14 类覆盖统计及列表缩略图/详情原图分层加载。
+
+### 2. UI 精修、程序化动效、音效与移动端适配
+- 新增 `BattleEffectsOverlay.tsx`（方向 SVG 攻击光弧、全 11 种元素反应 SVG 徽章、护盾生成/破碎反馈），升级 `soundEngine.ts`（0–100% 持久化音量滑块）与 `useEventAnimations.ts`（新增 `reduced` 减弱模式）。
+- 升级 `DeckBuilder.tsx`（共鸣标签提示、0–4+ 骰费分布柱状图、「仅看当前阵容可用」开关、一键复制分享码）及 `BattleBoard.tsx`（活跃角色强光环、护盾统计徽章、桌面端叠加扇形手牌、390px 移动端横排 3 角色零溢出适配）、`App.tsx`（`v7.1.0 Beta` 标识、`/api/legal` 合规弹窗、服务端重启 `ROOM_NOT_FOUND` 友好恢复提示）。
+
+### 3. 全量规则、1,050 局自博弈与真实 Caddy 隔离验证
+- 在 1,050 局随机全牌池无头自博弈压测（6 进程并发）中捕获并修复 `engineAdapter.ts` 中 `elementalTuning` 未读取 `allowTuningAnyDice` 与 `targetDice` 逐行动字段的边界问题，修复后达成 **1,050 局 0 错误、0 超时**（详见 [SELF_PLAY_REPORT.md](./SELF_PLAY_REPORT.md)）。
+- 完成 14 个 Vitest 文件 / 46 条测试全通过（含 629/629 全卡审计、绽放/快切/上限/击杀与原始 `@gi-tcg/core Game` 差分比对）。
+- 安装 Playwright WebKit，通过桌面/宽屏/手机端 Chromium + WebKit 共 4 套端阵及自然全击倒胜利 E2E（含 1.8MB 录像与 10 张截图）。
+- 实测便携版 Caddy v2.11.9 反向代理 `/gitcg-beta/*` -> `PORT=3015` 与 20 并发房间压测，完整整理 [BETA_TEST_REPORT.md](./BETA_TEST_REPORT.md) 与 [PERF_AND_HOSTING_REPORT.md](./PERF_AND_HOSTING_REPORT.md)。

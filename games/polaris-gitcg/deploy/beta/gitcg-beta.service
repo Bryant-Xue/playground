@@ -1,0 +1,20 @@
+[Unit]
+Description=Polaris Genius Invokation TCG (Beta Release Candidate, v7.1.0, Isolated Port 3015)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/polaris/games/polaris-gitcg
+Environment=NODE_ENV=production
+Environment=PORT=3015
+Environment=HOST=127.0.0.1
+Environment=LOG_FORMAT=json
+Environment=ROOM_IDLE_TTL_MS=1800000
+ExecStart=/usr/bin/env node packages/server/dist/index.js
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+LimitNOFILE=65535
+
+[Install]
+WantedBy=multi-user.target

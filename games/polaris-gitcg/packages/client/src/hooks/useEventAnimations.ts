@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { GitcgGameEvent, PlayerSide } from '@gitcg/shared';
 import { soundEngine } from '../audio/soundEngine';
 
-export type AnimationSpeed = 'standard' | 'fast' | 'skip';
+export type AnimationSpeed = 'standard' | 'fast' | 'reduced' | 'skip';
 
 export interface FloatingCharEffect {
   key: string;
@@ -18,27 +18,50 @@ export interface StageToast {
   tone: 'reaction' | 'round' | 'card' | 'victory' | 'defeat';
 }
 
-export const REACTION_NAMES: Record<number, { name: string; color: string }> = {
-  101: { name: '融化', color: '#7dd3fc' },
-  102: { name: '蒸发', color: '#60a5fa' },
-  103: { name: '超载', color: '#fb7185' },
-  104: { name: '超导', color: '#a5b4fc' },
-  105: { name: '感电', color: '#c084fc' },
-  106: { name: '冻结', color: '#67e8f9' },
-  107: { name: '冰扩散', color: '#5eead4' },
-  108: { name: '水扩散', color: '#5eead4' },
-  109: { name: '火扩散', color: '#5eead4' },
-  110: { name: '雷扩散', color: '#5eead4' },
-  111: { name: '冰结晶', color: '#fbbf24' },
-  112: { name: '水结晶', color: '#fbbf24' },
-  113: { name: '火结晶', color: '#fbbf24' },
-  114: { name: '雷结晶', color: '#fbbf24' },
-  115: { name: '燃烧', color: '#fb923c' },
-  116: { name: '绽放', color: '#86efac' },
-  117: { name: '原激化', color: '#a3e635' },
-  3001: { name: '月感电', color: '#c084fc' },
-  3002: { name: '月绽放', color: '#86efac' },
-  3003: { name: '月结晶', color: '#fbbf24' },
+export interface AttackArcVfx {
+  key: string;
+  attackerSide: PlayerSide;
+  accent: string;
+}
+
+export interface ReactionBurstVfx {
+  key: string;
+  reactionType: number;
+  name: string;
+  color: string;
+  motif: 'melt' | 'vaporize' | 'overload' | 'superconduct' | 'electroCharged' | 'frozen' | 'swirl' | 'crystallize' | 'burning' | 'bloom' | 'quicken';
+}
+
+export interface ShieldPulseVfx {
+  key: string;
+  kind: 'gain' | 'break';
+  label: string;
+}
+
+export const REACTION_NAMES: Record<
+  number,
+  { name: string; color: string; motif: ReactionBurstVfx['motif'] }
+> = {
+  101: { name: '融化', color: '#7dd3fc', motif: 'melt' },
+  102: { name: '蒸发', color: '#60a5fa', motif: 'vaporize' },
+  103: { name: '超载', color: '#fb7185', motif: 'overload' },
+  104: { name: '超导', color: '#a5b4fc', motif: 'superconduct' },
+  105: { name: '感电', color: '#c084fc', motif: 'electroCharged' },
+  106: { name: '冻结', color: '#67e8f9', motif: 'frozen' },
+  107: { name: '冰扩散', color: '#5eead4', motif: 'swirl' },
+  108: { name: '水扩散', color: '#5eead4', motif: 'swirl' },
+  109: { name: '火扩散', color: '#5eead4', motif: 'swirl' },
+  110: { name: '雷扩散', color: '#5eead4', motif: 'swirl' },
+  111: { name: '冰结晶', color: '#fbbf24', motif: 'crystallize' },
+  112: { name: '水结晶', color: '#fbbf24', motif: 'crystallize' },
+  113: { name: '火结晶', color: '#fbbf24', motif: 'crystallize' },
+  114: { name: '雷结晶', color: '#fbbf24', motif: 'crystallize' },
+  115: { name: '燃烧', color: '#fb923c', motif: 'burning' },
+  116: { name: '绽放', color: '#86efac', motif: 'bloom' },
+  117: { name: '原激化', color: '#a3e635', motif: 'quicken' },
+  3001: { name: '月感电', color: '#c084fc', motif: 'electroCharged' },
+  3002: { name: '月绽放', color: '#86efac', motif: 'bloom' },
+  3003: { name: '月结晶', color: '#fbbf24', motif: 'crystallize' },
 };
 
 const STORAGE_SPEED = 'polaris:gitcg:animSpeed';
@@ -47,7 +70,10 @@ export function useEventAnimations(events: GitcgGameEvent[], mySide: PlayerSide 
   const [speed, setSpeedState] = useState<AnimationSpeed>(() => {
     try {
       const s = localStorage.getItem(STORAGE_SPEED);
-      if (s === 'fast' || s === 'skip' || s === 'standard') return s;
+      if (s === 'fast' || s === 'skip' || s === 'reduced' || s === 'standard') return s;
+      if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+        return 'reduced';
+      }
     } catch {
       /* ignore */
     }
@@ -55,6 +81,10 @@ export function useEventAnimations(events: GitcgGameEvent[], mySide: PlayerSide 
   });
   const [floatingEffects, setFloatingEffects] = useState<FloatingCharEffect[]>([]);
   const [stageToast, setStageToast] = useState<StageToast | null>(null);
+  const [attackArc, setAttackArc] = useState<AttackArcVfx | null>(null);
+  const [reactionBurst, setReactionBurst] = useState<ReactionBurstVfx | null>(null);
+  const [shieldPulse, setShieldPulse] = useState<ShieldPulseVfx | null>(null);
+  const [defeatedIds, setDefeatedIds] = useState<number[]>([]);
   const lastProcessedSeqRef = useRef<number>(0);
 
   const setSpeed = (next: AnimationSpeed) => {
@@ -71,19 +101,26 @@ export function useEventAnimations(events: GitcgGameEvent[], mySide: PlayerSide 
       lastProcessedSeqRef.current = 0;
       setFloatingEffects([]);
       setStageToast(null);
+      setAttackArc(null);
+      setReactionBurst(null);
+      setShieldPulse(null);
+      setDefeatedIds([]);
       return;
     }
     const fresh = events.filter((ev) => ev.seq > lastProcessedSeqRef.current);
     if (fresh.length === 0) return;
     lastProcessedSeqRef.current = fresh[fresh.length - 1]!.seq;
 
-    // 仅在断线重连一次补发大量历史事件（>25条）时静音并只取尾部展示，正常单次技能连环结算完整触发
     const isBulkReplay = fresh.length > 25;
     const visualBatch = isBulkReplay ? fresh.slice(-3) : fresh;
-    const durationMs = speed === 'skip' ? 0 : speed === 'fast' ? 650 : 1350;
+    const durationMs = speed === 'skip' ? 0 : speed === 'reduced' ? 450 : speed === 'fast' ? 650 : 1350;
 
     const newFloats: FloatingCharEffect[] = [];
+    const newDefeated: number[] = [];
     let nextToast: StageToast | null = null;
+    let nextArc: AttackArcVfx | null = null;
+    let nextBurst: ReactionBurstVfx | null = null;
+    let nextShield: ShieldPulseVfx | null = null;
 
     for (const ev of visualBatch) {
       switch (ev.type) {
@@ -101,6 +138,9 @@ export function useEventAnimations(events: GitcgGameEvent[], mySide: PlayerSide 
           break;
         case 'skill_used':
           if (!isBulkReplay) soundEngine.play('skillCast');
+          if (speed !== 'reduced' && (ev.side === 0 || ev.side === 1)) {
+            nextArc = { key: `arc-${ev.seq}`, attackerSide: ev.side, accent: '#f6dc9a' };
+          }
           if (nextToast?.tone !== 'reaction' && nextToast?.tone !== 'victory') {
             nextToast = { key: `toast-${ev.seq}`, title: ev.summary, tone: 'card' };
           }
@@ -117,12 +157,16 @@ export function useEventAnimations(events: GitcgGameEvent[], mySide: PlayerSide 
             if (!isBulkReplay) soundEngine.play('draw');
           } else if (ev.summary.includes('护盾') || ev.summary.includes('结晶')) {
             if (!isBulkReplay) soundEngine.play('shieldGain');
+            nextShield = { key: `sh-${ev.seq}`, kind: 'gain', label: '护盾生成' };
+          } else if (ev.summary.includes('召唤')) {
+            nextToast = nextToast ?? { key: `sm-${ev.seq}`, title: ev.summary, tone: 'card' };
           }
           break;
         }
         case 'entity_removed': {
           if (ev.summary.includes('护盾') || ev.summary.includes('结晶')) {
             if (!isBulkReplay) soundEngine.play('shieldBreak');
+            nextShield = { key: `shb-${ev.seq}`, kind: 'break', label: '护盾消耗 / 破碎' };
           } else if (ev.data?.where === 2) {
             if (!isBulkReplay) soundEngine.play('discard');
           }
@@ -146,13 +190,18 @@ export function useEventAnimations(events: GitcgGameEvent[], mySide: PlayerSide 
               kind: defeated ? 'defeat' : 'damage',
             });
           }
+          if (defeated && targetId) newDefeated.push(targetId);
           if (rx > 0 && REACTION_NAMES[rx]) {
+            const meta = REACTION_NAMES[rx]!;
             nextToast = {
               key: `rx-${ev.seq}`,
-              title: `元素反应 · ${REACTION_NAMES[rx]!.name}`,
+              title: `元素反应 · ${meta.name}`,
               subtitle: ev.summary,
               tone: 'reaction',
             };
+            if (speed !== 'reduced') {
+              nextBurst = { key: `burst-${ev.seq}`, reactionType: rx, name: meta.name, color: meta.color, motif: meta.motif };
+            }
           }
           break;
         }
@@ -173,13 +222,17 @@ export function useEventAnimations(events: GitcgGameEvent[], mySide: PlayerSide 
         case 'aura_applied': {
           const rx = Number(ev.data?.reactionType ?? 0);
           if (rx > 0 && REACTION_NAMES[rx]) {
+            const meta = REACTION_NAMES[rx]!;
             if (!isBulkReplay) soundEngine.play('reaction');
             nextToast = {
               key: `rx-${ev.seq}`,
-              title: `元素反应 · ${REACTION_NAMES[rx]!.name}`,
+              title: `元素反应 · ${meta.name}`,
               subtitle: ev.summary,
               tone: 'reaction',
             };
+            if (speed !== 'reduced') {
+              nextBurst = { key: `burst-${ev.seq}`, reactionType: rx, name: meta.name, color: meta.color, motif: meta.motif };
+            }
           }
           break;
         }
@@ -210,6 +263,29 @@ export function useEventAnimations(events: GitcgGameEvent[], mySide: PlayerSide 
       }, durationMs);
     }
 
+    if (newDefeated.length > 0) {
+      setDefeatedIds(newDefeated);
+      setTimeout(() => setDefeatedIds([]), durationMs);
+    }
+
+    if (nextArc) {
+      const arcKey = nextArc.key;
+      setAttackArc(nextArc);
+      setTimeout(() => setAttackArc((cur) => (cur?.key === arcKey ? null : cur)), Math.min(700, durationMs));
+    }
+
+    if (nextBurst) {
+      const burstKey = nextBurst.key;
+      setReactionBurst(nextBurst);
+      setTimeout(() => setReactionBurst((cur) => (cur?.key === burstKey ? null : cur)), durationMs);
+    }
+
+    if (nextShield) {
+      const shKey = nextShield.key;
+      setShieldPulse(nextShield);
+      setTimeout(() => setShieldPulse((cur) => (cur?.key === shKey ? null : cur)), durationMs);
+    }
+
     if (nextToast) {
       const toastKey = nextToast.key;
       setStageToast(nextToast);
@@ -219,5 +295,5 @@ export function useEventAnimations(events: GitcgGameEvent[], mySide: PlayerSide 
     }
   }, [events, mySide, speed]);
 
-  return { speed, setSpeed, floatingEffects, stageToast };
+  return { speed, setSpeed, floatingEffects, stageToast, attackArc, reactionBurst, shieldPulse, defeatedIds };
 }

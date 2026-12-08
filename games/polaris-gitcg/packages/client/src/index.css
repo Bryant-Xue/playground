@@ -65,3 +65,75 @@ body {
 .animate-reaction-banner {
   animation: reactionBannerIn 1.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
+
+@keyframes attackSweep {
+  0% {
+    stroke-dashoffset: 260;
+    opacity: 0.25;
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+
+@keyframes rxRingBurst {
+  0% {
+    transform: scale(0.7);
+    opacity: 0;
+  }
+  25% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+  85% {
+    transform: scale(1);
+    opacity: 0.95;
+  }
+  100% {
+    transform: scale(1.1);
+    opacity: 0;
+  }
+}
+
+@keyframes shieldShimmer {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 18px 3px rgba(251, 191, 36, 0.45);
+  }
+}
+
+.animate-attack-sweep {
+  stroke-dasharray: 260;
+  animation: attackSweep 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-rx-burst {
+  animation: rxRingBurst 1.3s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-shield-shimmer {
+  animation: shieldShimmer 2.2s ease-in-out infinite;
+}
+
+.gitcg-reduced-motion *,
+.gitcg-reduced-motion *::before,
+.gitcg-reduced-motion *::after {
+  animation-duration: 0.22s !important;
+  transition-duration: 0.12s !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-attack-sweep,
+  .animate-rx-burst,
+  .animate-shield-shimmer,
+  .animate-float-pop,
+  .animate-reaction-banner {
+    animation-duration: 0.25s !important;
+  }
+}

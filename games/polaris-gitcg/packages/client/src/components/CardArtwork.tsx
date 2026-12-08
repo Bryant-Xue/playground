@@ -5,8 +5,11 @@ import {
   configureAssetBasePrefix,
   resolveBuiltinIconUrl,
   resolveCardAsset,
+  resolveCardThumbnailAsset,
   resolveCharacterAsset,
+  resolveCharacterThumbnailAsset,
   resolveElementAsset,
+  resolveSkillIconAsset,
   resolveWeaponAssetUrl,
   type CatalogActionCardView,
   type CatalogCharacterView,
@@ -189,7 +192,8 @@ export function CharacterArtworkTile({
 }) {
   const [imgBroken, setImgBroken] = useState(false);
   const el = resolveElementAsset(char.element, BASE);
-  const art = resolveCharacterAsset(char.id);
+  // 列表缩略卡优先走 thumbnail（体积更小），详情大卡走高清原图
+  const art = size === 'lg' ? resolveCharacterAsset(char.id) : resolveCharacterThumbnailAsset(char.id);
   const weaponUrl = resolveWeaponAssetUrl(char.weaponTag, BASE);
 
   useEffect(() => {
@@ -197,11 +201,11 @@ export function CharacterArtworkTile({
     if (art.kind === 'image' && art.url) warmSingleImage(art.url);
   }, [char.id, art.kind, art.url]);
 
-  const heightClass = size === 'sm' ? 'h-24' : size === 'lg' ? 'h-56' : 'h-40';
+  const sizeClass = size === 'sm' ? 'h-24' : size === 'lg' ? 'mx-auto w-44 aspect-[5/7]' : 'h-44';
 
   return (
     <div
-      className={`relative overflow-hidden rounded-xl border border-white/15 bg-[#0e1524] shadow-inner ${heightClass}`}
+      className={`group relative overflow-hidden rounded-xl border border-[#f6dc9a]/25 bg-[#0e1524] shadow-inner ${sizeClass}`}
       style={{
         background: `radial-gradient(circle at 50% 28%, ${el.color}33 0%, ${el.bg}99 52%, #0a0f1a 100%)`,
       }}
@@ -215,7 +219,7 @@ export function CharacterArtworkTile({
             reportAssetLoadError(art.url);
             setImgBroken(true);
           }}
-          className="h-full w-full object-cover"
+          className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
         />
       ) : (
         <div className="flex h-full flex-col items-center justify-center p-2">
@@ -226,6 +230,7 @@ export function CharacterArtworkTile({
           </div>
         </div>
       )}
+      <div className="pointer-events-none absolute inset-0 rounded-xl ring-1 ring-inset ring-white/10" />
       <div className="absolute left-1.5 top-1.5 flex items-center gap-0.5 rounded-full bg-rose-950/90 px-1.5 py-0.5 text-[10px] font-bold text-rose-200 ring-1 ring-rose-400/40">
         <img src={resolveBuiltinIconUrl('hp', BASE)} alt="HP" className="h-3 w-3" />
         <span>{char.hp}</span>
@@ -238,6 +243,35 @@ export function CharacterArtworkTile({
   );
 }
 
+export function SkillIconBadge({ skillId, size = 22 }: { skillId: number; size?: number }) {
+  const [broken, setBroken] = useState(false);
+  const art = resolveSkillIconAsset(skillId);
+  if (art.kind === 'image' && art.url && !broken) {
+    return (
+      <img
+        src={art.url}
+        alt=""
+        width={size}
+        height={size}
+        loading="lazy"
+        onError={() => {
+          reportAssetLoadError(art.url);
+          setBroken(true);
+        }}
+        className="shrink-0 rounded-full border border-[#f6dc9a]/40 bg-black/40 object-cover"
+      />
+    );
+  }
+  return (
+    <span
+      className="inline-flex shrink-0 items-center justify-center rounded-full border border-[#f6dc9a]/35 bg-[#f6dc9a]/15 text-[10px] text-[#f6dc9a]"
+      style={{ width: size, height: size }}
+    >
+      ✦
+    </span>
+  );
+}
+
 export function ActionCardArtworkTile({
   card,
   size = 'md',
@@ -247,14 +281,14 @@ export function ActionCardArtworkTile({
 }) {
   const [imgBroken, setImgBroken] = useState(false);
   const fallback = fallbackIconForActionTags(card.tags, card.type);
-  const art = resolveCardAsset(card.id, fallback);
+  const art = size === 'lg' ? resolveCardAsset(card.id, fallback) : resolveCardThumbnailAsset(card.id, fallback);
 
   useEffect(() => {
     setImgBroken(false);
     if (art.kind === 'image' && art.url) warmSingleImage(art.url);
   }, [card.id, art.kind, art.url]);
 
-  const heightClass = size === 'sm' ? 'h-20' : size === 'lg' ? 'h-52' : 'h-32';
+  const sizeClass = size === 'sm' ? 'h-20' : size === 'lg' ? 'mx-auto w-44 aspect-[5/7]' : 'h-36';
   const typeBg =
     card.type === 'equipment'
       ? 'from-amber-950/70 via-[#171b2d] to-[#0b0e18]'
@@ -263,7 +297,7 @@ export function ActionCardArtworkTile({
         : 'from-sky-950/70 via-[#151d32] to-[#0a0f18]';
 
   return (
-    <div className={`relative overflow-hidden rounded-xl border border-[#e2b85c]/30 bg-gradient-to-b ${typeBg} ${heightClass}`}>
+    <div className={`group relative overflow-hidden rounded-xl border border-[#e2b85c]/30 bg-gradient-to-b ${typeBg} ${sizeClass}`}>
       {art.kind === 'image' && art.url && !imgBroken ? (
         <img
           src={art.url}
@@ -273,7 +307,7 @@ export function ActionCardArtworkTile({
             reportAssetLoadError(art.url);
             setImgBroken(true);
           }}
-          className="h-full w-full object-cover"
+          className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
         />
       ) : (
         <div className="flex h-full flex-col items-center justify-center p-2">

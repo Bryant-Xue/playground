@@ -466,25 +466,15 @@ export class GitcgMatchSession {
         if (!satisfiesRequiredCost(chosen.requiredCost ?? [], usedDice)) {
           return { ok: false, message: '所选元素骰不满足当前行动的费用要求' };
         }
-        if (
-          chosen.action?.$case === 'elementalTuning' &&
-          !this.game.players[side]!.config.allowTuningAnyDice
-        ) {
-          const activeChar = this.game.state.players[side]!.characters.find(
-            (c) => c.id === this.game.state.players[side]!.activeCharacterId,
+        if (chosen.action?.$case === 'elementalTuning') {
+          if (usedDice.length !== 1) {
+            return { ok: false, message: '元素调和只能消耗 1 颗元素骰' };
+          }
+          const allowAny = Boolean(
+            chosen.action.value.allowTuningAnyDice || this.game.players[side]!.config.allowTuningAnyDice,
           );
-          const tagToDice: Record<string, number> = {
-            cryo: DICE_CODE.CRYO,
-            hydro: DICE_CODE.HYDRO,
-            pyro: DICE_CODE.PYRO,
-            electro: DICE_CODE.ELECTRO,
-            anemo: DICE_CODE.ANEMO,
-            geo: DICE_CODE.GEO,
-            dendro: DICE_CODE.DENDRO,
-          };
-          const elTag = activeChar?.definition.tags.find((t) => t in tagToDice);
-          const activeEl = elTag ? tagToDice[elTag]! : 0;
-          if (usedDice.length !== 1 || usedDice[0] === DICE_CODE.OMNI || (activeEl > 0 && usedDice[0] === activeEl)) {
+          const targetDice = chosen.action.value.targetDice;
+          if (!allowAny && (usedDice[0] === DICE_CODE.OMNI || (targetDice > 0 && usedDice[0] === targetDice))) {
             return { ok: false, message: '元素调和不能消耗万能骰或当前出战角色同元素骰' };
           }
         }

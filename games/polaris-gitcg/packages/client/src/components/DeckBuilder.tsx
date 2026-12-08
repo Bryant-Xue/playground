@@ -56,6 +56,8 @@ export function DeckBuilder({
   const [query, setQuery] = useState('');
   const [elementFilter, setElementFilter] = useState(0);
   const [typeFilter, setTypeFilter] = useState<'' | 'eventCard' | 'equipment' | 'support'>('');
+  const [onlyAvailable, setOnlyAvailable] = useState(false);
+  const [copiedCode, setCopiedCode] = useState(false);
   const [detailTarget, setDetailTarget] = useState<DetailTarget | null>(null);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const [shareInput, setShareInput] = useState('');
@@ -219,10 +221,34 @@ export function DeckBuilder({
     if (!catalog.catalog) return [];
     return catalog.catalog.actionCards.filter((c) => {
       if (typeFilter && c.type !== typeFilter) return false;
+      if (onlyAvailable && cardIneligibleReason(c.id)) return false;
       if (q && !`${c.name} ${c.englishName} ${c.description}`.toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [catalog.catalog, typeFilter, q]);
+  }, [catalog.catalog, typeFilter, onlyAvailable, q, characters, charTags]);
+
+  const deckSynergies = useMemo(() => {
+    const tagCounts = new Map<string, number>();
+    for (const tag of charTags) {
+      if (tag.startsWith('GCG_TAG_ELEMENT_') || tag.startsWith('GCG_TAG_NATION_') || tag.startsWith('GCG_TAG_CAMP_')) {
+        tagCounts.set(tag, (tagCounts.get(tag) ?? 0) + 1);
+      }
+    }
+    return [...tagCounts.entries()]
+      .filter(([, count]) => count >= 2)
+      .map(([tag, count]) => ({ tag, count, label: formatTagLabel(tag) }));
+  }, [charTags]);
+
+  const diceCostBins = useMemo(() => {
+    const bins = [0, 0, 0, 0, 0];
+    for (const id of cards) {
+      const card = catalog.actionCardMap.get(id);
+      const total = (card?.playCost ?? []).reduce((s, item) => s + item.count, 0);
+      const idx = Math.min(4, Math.max(0, total));
+      bins[idx] = (bins[idx] ?? 0) + 1;
+    }
+    return bins;
+  }, [cards, catalog.actionCardMap]);
 
   const PAGE = 18;
   const listLen = pickerTab === 'characters' ? filteredChars.length : filteredActions.length;
@@ -298,7 +324,7 @@ export function DeckBuilder({
             ))}
           </div>
         ) : (
-          <div className="flex flex-wrap gap-1.5 text-xs">
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
             {([['', '全部行动牌'], ['eventCard', '事件牌'], ['equipment', '装备牌'], ['support', '支援牌']] as const).map(([v, label]) => (
               <button
                 key={v}
@@ -309,6 +335,15 @@ export function DeckBuilder({
                 {label}
               </button>
             ))}
+            <label className="ml-auto inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-white/10 bg-black/30 px-2.5 py-1 text-[11px] text-white/80">
+              <input
+                type="checkbox"
+                checked={onlyAvailable}
+                onChange={(e) => { setOnlyAvailable(e.target.checked); setPage(1); }}
+                className="accent-[#f6dc9a]"
+              />
+              <span>仅看当前阵容可用</span>
+            </label>
           </div>
         )}
 
@@ -498,12 +533,21 @@ export function DeckBuilder({
           />
         </div>
 
-        {/* 3 角色槽位 */}
+        {/* 3 角色槽位 + 共鸣与费用曲线 */}
         <div>
           <div className="mb-1 flex items-center justify-between text-xs">
             <span className="font-bold text-white/80">出战角色（{characters.length} / 3）</span>
             {characters.length === 3 && <span className="text-emerald-300">✓ 已满</span>}
           </div>
+          {deckSynergies.length > 0 && (
+            <div className="mb-2 flex flex-wrap gap-1">
+              {deckSynergies.map((sy) => (
+                <span key={sy.tag} className="rounded-md bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-200 ring-1 ring-emerald-400/30">
+                  ✦ 可携带 {sy.label}（{sy.count}/3）
+                </span>
+              ))}
+            </div>
+          )}
           <div className="grid grid-cols-3 gap-1.5">
             {[0, 1, 2].map((slot) => {
               const cid = characters[slot];
@@ -522,6 +566,26 @@ export function DeckBuilder({
               ) : (
                 <div key={slot} className="flex h-12 items-center justify-center rounded-xl border border-dashed border-white/15 text-[10px] text-white/35">
                   空位
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* 费用分布条形图 */}
+        <div className="rounded-xl border border-white/10 bg-black/25 p-2.5">
+          <div className="mb-1.5 flex items-center justify-between text-[11px] text-white/70">
+            <span>行动牌骰费曲线</span>
+            <span>0 / 1 / 2 / 3 / 4+</span>
+          </div>
+          <div className="grid grid-cols-5 items-end gap-1.5 pt-1">
+            {diceCostBins.map((count, binIdx) => {
+              const h = Math.max(4, Math.min(28, count * 3));
+              return (
+                <div key={binIdx} className="flex flex-col items-center gap-0.5 text-[10px]">
+                  <span className="font-mono text-white/65">{count}</span>
+                  <div className="w-full rounded-t bg-[#f6dc9a]/75" style={{ height: `${h}px` }} />
+                  <span className="text-white/45">{binIdx === 4 ? '4+' : binIdx}</span>
                 </div>
               );
             })}
@@ -628,13 +692,26 @@ export function DeckBuilder({
               生成当前牌组分享码
             </button>
             {shareOutput && (
-              <input
-                readOnly
-                value={shareOutput}
-                onFocus={(e) => e.currentTarget.select()}
-                aria-label="导出的官方分享码"
-                className="flex-1 rounded-lg border border-emerald-400/40 bg-emerald-950/30 px-2 py-1 font-mono text-[11px] text-emerald-200"
-              />
+              <div className="flex flex-1 items-center gap-1">
+                <input
+                  readOnly
+                  value={shareOutput}
+                  onFocus={(e) => e.currentTarget.select()}
+                  aria-label="导出的官方分享码"
+                  className="w-full min-w-0 rounded-lg border border-emerald-400/40 bg-emerald-950/30 px-2 py-1 font-mono text-[11px] text-emerald-200"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(shareOutput);
+                    setCopiedCode(true);
+                    setTimeout(() => setCopiedCode(false), 1800);
+                  }}
+                  className="shrink-0 rounded-lg bg-emerald-500/25 px-2 py-1 text-[11px] font-bold text-emerald-200 hover:bg-emerald-500/40"
+                >
+                  {copiedCode ? '已复制' : '复制'}
+                </button>
+              </div>
             )}
           </div>
         </div>

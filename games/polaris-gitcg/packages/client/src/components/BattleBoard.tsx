@@ -3,6 +3,7 @@ import {
   DICE_CODE,
   resolveBoardAssets,
   resolveBuiltinIconUrl,
+  resolveCharacterThumbnailAsset,
   resolveElementAsset,
   type GitcgGameEvent,
   type LegalActionView,
@@ -16,11 +17,13 @@ import {
 import { soundEngine } from '../audio/soundEngine';
 import type { CatalogIndex } from '../hooks/useCatalog';
 import { REACTION_NAMES, useEventAnimations } from '../hooks/useEventAnimations';
+import { BattleEffectsOverlay } from './BattleEffectsOverlay';
 import {
   ActionCardArtworkTile,
   CostBadges,
   DiceBadge,
   ElementBadge,
+  SkillIconBadge,
 } from './CardArtwork';
 import { CardDetailModal, type DetailTarget } from './CardDetailModal';
 
@@ -63,6 +66,7 @@ export function BattleBoard({
   const boardAssets = useMemo(() => resolveBoardAssets(BASE), []);
 
   const [muted, setMuted] = useState(() => soundEngine.isMuted());
+  const [volume, setVolume] = useState(() => Math.round(soundEngine.getVolume() * 100));
   const [logOpen, setLogOpen] = useState(false);
   const [detailTarget, setDetailTarget] = useState<DetailTarget | null>(null);
   const [selectedMulligan, setSelectedMulligan] = useState<number[]>([]);
@@ -72,7 +76,16 @@ export function BattleBoard({
   const [targetingCardId, setTargetingCardId] = useState<number | null>(null);
   const [hoveredAction, setHoveredAction] = useState<LegalActionView | null>(null);
 
-  const { speed, setSpeed, floatingEffects, stageToast } = useEventAnimations(events, mySide);
+  const {
+    speed,
+    setSpeed,
+    floatingEffects,
+    stageToast,
+    attackArc,
+    reactionBurst,
+    shieldPulse,
+    defeatedIds,
+  } = useEventAnimations(events, mySide);
 
   useEffect(() => {
     setSelectedMulligan([]);
@@ -185,27 +198,41 @@ export function BattleBoard({
   const switchActions = actions.filter((a) => a.kind === 'switchActive');
   const isFinished = gameState.phase === 'gameEnd' || gameState.winner !== null;
 
+  const extractShieldTotal = (ch: SanitizedCharacterView, player: SanitizedPlayerView, isActive: boolean): number => {
+    let total = 0;
+    const scanList = isActive ? [...ch.statuses, ...player.combatStatuses] : ch.statuses;
+    for (const st of scanList) {
+      if (!/盾|结晶|护罩|shield|barrier/i.test(st.name)) continue;
+      const v = st.variables.shield ?? st.variables.barrier ?? st.variables.count ?? Object.values(st.variables)[0];
+      if (typeof v === 'number' && v > 0) total += v;
+    }
+    return total;
+  };
+
   const renderCharacterSlot = (ch: SanitizedCharacterView, player: SanitizedPlayerView, side: PlayerSide) => {
     const isActive = ch.id === player.activeCharacterId;
     const isChooseCandidate = side === mySide && prompt?.method === 'chooseActive' && prompt.candidateIds.includes(ch.id);
     const isLegalTarget = legalTargetIdSet.has(ch.id);
     const canSwitchTo = side === mySide && !isActive && ch.alive && switchActions.some((a) => a.valid && a.characterId === ch.id);
     const elMeta = resolveElementAsset(catalog.charMap.get(ch.definitionId)?.element ?? DICE_CODE.OMNI, BASE);
+    const charThumb = resolveCharacterThumbnailAsset(ch.definitionId, BASE);
     const auraEl = ch.aura > 0 ? resolveElementAsset(ch.aura, BASE) : null;
     const floats = floatingEffects.filter((f) => f.targetId === ch.id);
+    const shieldTotal = extractShieldTotal(ch, player, isActive);
+    const justDefeated = defeatedIds.includes(ch.id);
 
     return (
       <div
         key={ch.id}
         data-testid={`char-card-p${side}-${ch.definitionId}`}
         onClick={() => void handleCharacterClick(ch, side)}
-        className={`relative w-36 cursor-pointer select-none rounded-2xl border p-2.5 transition duration-200 sm:w-44 ${
+        className={`relative w-[104px] cursor-pointer select-none rounded-2xl border p-1.5 transition duration-200 sm:w-44 sm:p-2.5 ${
           !ch.alive
-            ? 'border-white/5 bg-black/55 opacity-45 grayscale'
+            ? `border-white/5 bg-black/55 opacity-45 grayscale ${justDefeated ? 'ring-2 ring-rose-500' : ''}`
             : isLegalTarget || isChooseCandidate
-              ? 'border-amber-300 bg-amber-500/15 ring-2 ring-amber-300 shadow-lg shadow-amber-500/20 -translate-y-1'
+              ? 'border-amber-300 bg-amber-500/15 ring-2 ring-amber-300 shadow-lg shadow-amber-500/20 -translate-y-1.5'
               : isActive
-                ? 'border-[#f6dc9a] bg-gradient-to-b from-[#1a2b3c] to-[#0f1726] shadow-lg shadow-[#f6dc9a]/15 -translate-y-1'
+                ? 'border-[#f6dc9a] bg-gradient-to-b from-[#1a2b3c] to-[#0f1726] ring-2 ring-[#f6dc9a]/75 shadow-[0_0_24px_rgba(246,220,154,0.25)] -translate-y-1.5'
                 : canSwitchTo
                   ? 'border-sky-400/50 bg-[#111b2c] hover:border-sky-300 hover:-translate-y-0.5'
                   : 'border-white/15 bg-[#0f1724]/90 hover:border-white/35'
@@ -215,7 +242,7 @@ export function BattleBoard({
         {floats.map((fl) => (
           <div
             key={fl.key}
-            className={`animate-float-pop pointer-events-none absolute left-1/2 top-1/3 z-20 whitespace-nowrap rounded-full px-2.5 py-0.5 text-sm font-black shadow-lg ${
+            className={`animate-float-pop pointer-events-none absolute left-1/2 top-1/3 z-20 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-black shadow-lg sm:text-sm ${
               fl.kind === 'heal'
                 ? 'bg-emerald-500 text-white'
                 : fl.kind === 'defeat'
@@ -227,38 +254,52 @@ export function BattleBoard({
           </div>
         ))}
 
-        {/* 顶部 HP 与 元素附着 */}
-        <div className="mb-1.5 flex items-center justify-between gap-1">
-          <span className="inline-flex items-center gap-1 rounded-full bg-rose-950/90 px-2 py-0.5 text-xs font-bold text-rose-200 ring-1 ring-rose-400/40">
-            <img src={resolveBuiltinIconUrl('hp', BASE)} alt="HP" className="h-3 w-3" />
-            {ch.hp}/{ch.maxHp}
-          </span>
+        {/* 顶部 HP / 护盾 / 元素附着 */}
+        <div className="mb-1 flex flex-wrap items-center justify-between gap-1">
+          <div className="flex items-center gap-1">
+            <span className="inline-flex items-center gap-0.5 rounded-full bg-rose-950/90 px-1.5 py-0.5 text-[10px] font-bold text-rose-200 ring-1 ring-rose-400/40 sm:px-2 sm:text-xs">
+              <img src={resolveBuiltinIconUrl('hp', BASE)} alt="HP" className="h-2.5 w-2.5 sm:h-3 sm:w-3" />
+              {ch.hp}/{ch.maxHp}
+            </span>
+            {shieldTotal > 0 && (
+              <span
+                title={`护盾 ${shieldTotal}`}
+                className="animate-shield-shimmer inline-flex items-center gap-0.5 rounded-full bg-amber-950/90 px-1.5 py-0.5 text-[10px] font-bold text-amber-200 ring-1 ring-amber-300/60"
+              >
+                🛡{shieldTotal}
+              </span>
+            )}
+          </div>
           {auraEl && (
             <span
-              className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-bold ring-1 ring-white/25"
+              className="inline-flex items-center gap-0.5 rounded-full px-1 py-0.5 text-[9px] font-bold ring-1 ring-white/25 sm:px-1.5 sm:text-[10px]"
               style={{ backgroundColor: auraEl.bg, color: auraEl.color }}
               title={`已附着 ${auraEl.name} 元素`}
             >
-              <ElementBadge code={ch.aura} size={13} />
-              <span>{auraEl.name}</span>
+              <ElementBadge code={ch.aura} size={12} />
+              <span className="hidden sm:inline">{auraEl.name}</span>
             </span>
           )}
         </div>
 
-        {/* 角色核心头像区 */}
+        {/* 角色核心头像/立绘区 */}
         <div
-          className="flex flex-col items-center rounded-xl border border-white/10 py-2"
+          className="relative flex flex-col items-center overflow-hidden rounded-xl border border-white/10 py-1.5 sm:py-2"
           style={{
             background: `radial-gradient(circle at 50% 35%, ${elMeta.color}33 0%, ${elMeta.bg}66 100%)`,
           }}
         >
-          <ElementBadge code={elMeta.code} size={28} />
-          <div className="mt-1 px-1 text-center text-xs font-bold text-white">{ch.name}</div>
-          <div className="mt-1 flex items-center gap-1">
+          {charThumb.kind === 'image' && charThumb.url ? (
+            <img src={charThumb.url} alt={ch.name} loading="lazy" className="h-12 w-10 rounded-lg object-cover shadow sm:h-20 sm:w-16" />
+          ) : (
+            <ElementBadge code={elMeta.code} size={26} />
+          )}
+          <div className="mt-1 w-full truncate px-1 text-center text-[11px] font-bold text-white sm:text-xs">{ch.name}</div>
+          <div className="mt-1 flex items-center gap-0.5 sm:gap-1">
             {Array.from({ length: ch.maxEnergy }).map((_, i) => (
               <span
                 key={i}
-                className={`h-2.5 w-2.5 rounded-full border ${
+                className={`h-2 w-2 rounded-full border sm:h-2.5 sm:w-2.5 ${
                   i < ch.energy ? 'border-amber-200 bg-amber-400 shadow shadow-amber-400/60' : 'border-white/25 bg-black/40'
                 }`}
               />
@@ -323,13 +364,21 @@ export function BattleBoard({
 
   return (
     <div
-      className="felt-board relative overflow-hidden rounded-3xl border border-[#e2b85c]/25 p-3 shadow-2xl sm:p-4"
+      className={`felt-board relative overflow-hidden rounded-3xl border border-[#e2b85c]/25 p-2.5 shadow-2xl sm:p-4 ${
+        speed === 'reduced' ? 'gitcg-reduced-motion' : ''
+      }`}
       style={{
         backgroundImage: `linear-gradient(180deg, rgba(6,16,20,0.68), rgba(6,12,18,0.82)), url(${boardAssets.boardBackgroundUrl})`,
         backgroundSize: 'cover',
         backgroundPosition: 'center',
       }}
     >
+      <BattleEffectsOverlay
+        mySide={mySide}
+        attackArc={attackArc}
+        reactionBurst={reactionBurst}
+        shieldPulse={shieldPulse}
+      />
       {/* 顶部控制 HUD */}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/10 bg-black/45 px-3 py-2 text-xs backdrop-blur-md">
         <div className="flex flex-wrap items-center gap-2">
@@ -358,19 +407,40 @@ export function BattleBoard({
           >
             <option value="standard">动画：标准</option>
             <option value="fast">动画：快速</option>
+            <option value="reduced">动画：减弱</option>
             <option value="skip">动画：跳过</option>
           </select>
-          <button
-            type="button"
-            onClick={() => {
-              const next = !muted;
-              soundEngine.setMuted(next);
-              setMuted(next);
-            }}
-            className="rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 hover:bg-white/15"
-          >
-            {muted ? '🔇 静音中' : '🔊 音效开'}
-          </button>
+          <div className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-2 py-1">
+            <button
+              type="button"
+              onClick={() => {
+                const next = !muted;
+                soundEngine.setMuted(next);
+                setMuted(next);
+              }}
+              className="hover:text-[#f6dc9a]"
+              title={muted ? '取消静音' : '静音'}
+            >
+              {muted ? '🔇' : '🔊'}
+            </button>
+            <input
+              aria-label="音量调节"
+              type="range"
+              min={0}
+              max={100}
+              value={muted ? 0 : volume}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                setVolume(v);
+                soundEngine.setVolume(v / 100);
+                if (v > 0 && muted) {
+                  soundEngine.setMuted(false);
+                  setMuted(false);
+                }
+              }}
+              className="w-14 cursor-pointer accent-[#f6dc9a]"
+            />
+          </div>
           <button
             type="button"
             onClick={() => setLogOpen((v) => !v)}
@@ -680,7 +750,7 @@ export function BattleBoard({
 
       {/* 底部操作区：我方手牌 + 技能栏 + 元素骰盘 */}
       <div className="grid gap-3 lg:grid-cols-[1fr_270px]">
-        <div className="space-y-3 rounded-2xl border border-white/10 bg-black/40 p-3">
+        <div className="min-w-0 space-y-3 rounded-2xl border border-white/10 bg-black/40 p-2.5 sm:p-3">
           {/* 技能与结束回合栏 */}
           <div className="flex flex-wrap items-center gap-2 border-b border-white/10 pb-3">
             {skillActions.map((act) => {
@@ -702,6 +772,7 @@ export function BattleBoard({
                   }`}
                 >
                   <div className="flex items-center gap-2 font-bold text-white">
+                    {act.skillDefinitionId && <SkillIconBadge skillId={act.skillDefinitionId} size={20} />}
                     <span>{catalog.skillName(act.skillDefinitionId ?? 0)}</span>
                     {dmgPrev?.damage ? (
                       <span className="rounded bg-rose-500/25 px-1.5 py-0.5 text-[10px] text-rose-200">
@@ -738,7 +809,7 @@ export function BattleBoard({
               <span>我方：{meRoomPlayer?.nickname ?? `P${mySide + 1}`} · 手牌 {mePlayer.handCount} · 牌库 {mePlayer.pileCount}</span>
               {mePlayer.declaredEnd && <span className="text-amber-300">你已宣布本回合结束</span>}
             </div>
-            <div className="flex gap-2 overflow-x-auto pb-1 pt-2">
+            <div className="flex gap-2 overflow-x-auto pb-2 pt-4 sm:gap-0 sm:-space-x-3 sm:px-2">
               {mePlayer.hands.map((h) => {
                 if (h.kind !== 'visible') return null;
                 const ac = catalog.actionCardMap.get(h.definitionId);
@@ -755,12 +826,12 @@ export function BattleBoard({
                       if (validPlays[0]) setHoveredAction(validPlays[0]!);
                     }}
                     onMouseLeave={() => setHoveredAction(null)}
-                    className={`group flex w-36 shrink-0 flex-col justify-between rounded-2xl border p-2 transition duration-200 hover:-translate-y-1.5 hover:scale-[1.03] ${
+                    className={`group relative flex w-32 shrink-0 flex-col justify-between rounded-2xl border p-2 transition duration-200 hover:z-30 sm:w-36 sm:hover:-translate-y-4 sm:hover:scale-[1.06] ${
                       targetingCardId === h.id
-                        ? 'border-emerald-400 bg-emerald-500/15 ring-2 ring-emerald-400'
+                        ? 'z-20 border-emerald-400 bg-emerald-500/15 ring-2 ring-emerald-400'
                         : canPlay
-                          ? 'border-[#f6dc9a]/45 bg-[#152232]'
-                          : 'border-white/10 bg-black/40 opacity-80'
+                          ? 'border-[#f6dc9a]/45 bg-[#152232] shadow-lg'
+                          : 'border-white/10 bg-black/50 opacity-85'
                     }`}
                   >
                     <div>

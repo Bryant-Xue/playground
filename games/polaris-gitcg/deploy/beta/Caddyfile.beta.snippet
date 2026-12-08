@@ -1,0 +1,7 @@
+# Append this block inside your main Polaris Caddyfile site block to mount isolated Beta alongside production /gitcg/*:
+redir /gitcg-beta /gitcg-beta/ 308
+handle_path /gitcg-beta/* {
+  reverse_proxy 127.0.0.1:3015 {
+    flush_interval -1
+  }
+}

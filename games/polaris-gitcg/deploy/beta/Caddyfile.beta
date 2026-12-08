@@ -1,0 +1,16 @@
+# Standalone Caddy configuration for isolated Polaris GITCG Beta (/gitcg-beta/* -> 127.0.0.1:3015)
+{
+  admin off
+  auto_https off
+}
+
+http://:8080 {
+  encode zstd gzip
+
+  redir /gitcg-beta /gitcg-beta/ 308
+  handle_path /gitcg-beta/* {
+    reverse_proxy 127.0.0.1:3015
+  }
+
+  respond /healthz "polaris-beta-proxy ok" 200
+}

@@ -298,7 +298,7 @@ test('双人真实浏览器通过反向代理完全离线体验七圣召唤 v7.1
 
     let capturedReaction = false;
     let switchedTurn = false;
-    for (let step = 0; step < 36 && !capturedReaction; step += 1) {
+    for (let step = 0; step < 72 && !capturedReaction; step += 1) {
       if (await p1.getByRole('button', { name: /确认重投/ }).isVisible()) {
         await p1.getByRole('button', { name: /确认重投/ }).click({ force: true }).catch(() => {});
         await p1.waitForTimeout(150);

@@ -17,7 +17,13 @@
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run build:vendor && vitest run",
     "test:e2e": "playwright test",
+    "test:selfplay": "npm run build:vendor && tsx scripts/self-play-benchmark.mjs",
+    "test:perf": "tsx scripts/perf-benchmark.mjs",
     "audit:cards": "npm run build:vendor && tsx scripts/audit-cards.mjs",
+    "assets:template": "node scripts/asset-pack.mjs template",
+    "assets:import": "node scripts/asset-pack.mjs import",
+    "assets:sync": "node scripts/asset-pack.mjs sync",
+    "assets:verify": "node scripts/asset-pack.mjs verify",
     "dev:server": "npm run build:vendor && tsx watch packages/server/src/index.ts",
     "dev:client": "npm run dev -w @gitcg/client",
     "start": "node packages/server/dist/index.js"

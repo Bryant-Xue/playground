@@ -45,6 +45,8 @@ export function App() {
   const [connected, setConnected] = useState(false);
   const [activeTab, setActiveTab] = useState<'lobby' | 'encyclopedia' | 'builder'>('lobby');
   const [assetsModalOpen, setAssetsModalOpen] = useState(false);
+  const [legalModalOpen, setLegalModalOpen] = useState(false);
+  const [legalInfo, setLegalInfo] = useState<Record<string, unknown> | null>(null);
   const [assetRefreshTick, setAssetRefreshTick] = useState(0);
 
   const [nickname, setNickname] = useState(() => localStorage.getItem(STORAGE_NICK) || '');
@@ -80,6 +82,9 @@ export function App() {
               setEvents(res.data.events);
             } else {
               localStorage.removeItem(STORAGE_SESSION);
+              if (res.error.code === 'ROOM_NOT_FOUND') {
+                setError('先前房间已因服务重启或空闲超时关闭，请重新创建或加入房间。');
+              }
             }
           });
         }
@@ -191,7 +196,7 @@ export function App() {
           <div className="flex items-center gap-2">
             <h1 className="text-base font-black text-[#f6dc9a]">七圣召唤 · Genius Invokation TCG</h1>
             <span className="rounded-md bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-200 ring-1 ring-emerald-400/30">
-              v7.1.0 Alpha
+              v7.1.0 Beta
             </span>
           </div>
         </div>
@@ -495,6 +500,54 @@ export function App() {
         onClose={() => setAssetsModalOpen(false)}
         onAssetsUpdated={() => setAssetRefreshTick((t) => t + 1)}
       />
+
+      <footer className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-4 text-[11px] text-white/45">
+        <span>Polaris 七圣召唤独立模块 · 规则锁定 Genshin Impact TCG v7.1.0（AGPL-3.0）</span>
+        <button
+          type="button"
+          onClick={async () => {
+            setLegalModalOpen(true);
+            if (!legalInfo) {
+              try {
+                const res = await fetch(`${BASE}api/legal`);
+                if (res.ok) setLegalInfo((await res.json()) as Record<string, unknown>);
+              } catch {
+                /* ignore */
+              }
+            }
+          }}
+          className="text-[#f6dc9a]/80 hover:underline"
+        >
+          ⚖ 开源许可证与美术版权声明 (/api/legal)
+        </button>
+      </footer>
+
+      {legalModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-lg rounded-2xl border border-[#f6dc9a]/40 bg-[#0e1522] p-5 text-xs text-white/85 shadow-2xl">
+            <div className="mb-3 flex items-center justify-between">
+              <h3 className="text-sm font-black text-[#f6dc9a]">开源许可证与美术素材版权声明</h3>
+              <button
+                type="button"
+                onClick={() => setLegalModalOpen(false)}
+                className="rounded-lg bg-white/10 px-2.5 py-1 hover:bg-white/20"
+              >
+                关闭
+              </button>
+            </div>
+            <div className="space-y-2 leading-relaxed">
+              <p>• 游戏规则模块（<code>polaris-gitcg</code>）基于 <code>@gi-tcg/core@0.21.0</code> 与 <code>@gi-tcg/data@0.21.0</code>，采用 <strong>AGPL-3.0</strong> 开源。</p>
+              <p>• 目标规则版本固定为原神七圣召唤 <strong>v7.1.0</strong>。</p>
+              <p>• 原版角色立绘与卡面美术版权归 <strong>HoYoverse / miHoYo</strong> 所有，本仓库绝不包含或公网再分发受版权保护的图片；内置 UI 全部采用原创开源矢量 SVG 与离线合成音效。</p>
+              {legalInfo && (
+                <pre className="max-h-48 overflow-auto rounded-xl border border-white/10 bg-black/50 p-2.5 font-mono text-[10px] text-emerald-200">
+                  {JSON.stringify(legalInfo, null, 2)}
+                </pre>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

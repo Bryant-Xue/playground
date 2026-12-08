@@ -5,3 +5,4 @@ vendor/
 .env
 test-results/
 playwright-report/
+assets-pack/

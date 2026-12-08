@@ -208,11 +208,16 @@ export function createApp(options: { config?: Partial<ServerConfig> } = {}): App
     if (!p0 || !p1) throw new Error('Missing players for match');
     if (room.match) room.match.destroy();
 
+    const testAlwaysOmni =
+      (process.env.NODE_ENV === 'test' || process.env.GITCG_ALLOW_TEST_FLAGS === '1') &&
+      process.env.GITCG_TEST_ALWAYS_OMNI === '1';
+
     room.sentEventSeq = [0, 0];
     room.status = 'playing';
     room.match = GitcgMatchSession.create({
       matchId: `${room.code}-${Date.now()}`,
       decks: [p0.deck, p1.deck],
+      alwaysOmni: testAlwaysOmni ? [true, true] : undefined,
       catalog,
       onUpdate: () => {
         try {
@@ -247,9 +252,14 @@ export function createApp(options: { config?: Partial<ServerConfig> } = {}): App
   }, Math.max(20, config.gcIntervalMs));
   gcInterval.unref();
 
+  const defaultAssetPackDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../assets-pack');
+  const resolvedAssetPackDir =
+    config.assetPackDir ??
+    (existsSync(path.join(defaultAssetPackDir, 'manifest.json')) ? defaultAssetPackDir : null);
+
   let localAssetManifest: AssetPackOverrides = {};
-  if (config.assetPackDir && existsSync(config.assetPackDir)) {
-    const manifestPath = path.join(config.assetPackDir, 'manifest.json');
+  if (resolvedAssetPackDir && existsSync(resolvedAssetPackDir)) {
+    const manifestPath = path.join(resolvedAssetPackDir, 'manifest.json');
     if (existsSync(manifestPath)) {
       try {
         localAssetManifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as AssetPackOverrides;
@@ -257,7 +267,13 @@ export function createApp(options: { config?: Partial<ServerConfig> } = {}): App
         console.warn('[gitcg] 读取本地扩展素材包 manifest.json 失败:', err);
       }
     }
-    app.use('/assets-pack', express.static(config.assetPackDir));
+    app.use('/assets-pack', express.static(resolvedAssetPackDir, { maxAge: '1d' }));
+  }
+
+  function logEvent(level: 'info' | 'warn' | 'error', event: string, extra: Record<string, unknown> = {}): void {
+    if (process.env.LOG_FORMAT === 'json') {
+      console[level](JSON.stringify({ ts: new Date().toISOString(), service: 'polaris-gitcg', level, event, ...extra }));
+    }
   }
 
   /* ------------------------------ HTTP API ------------------------------ */
@@ -372,18 +388,38 @@ export function createApp(options: { config?: Partial<ServerConfig> } = {}): App
       if (ent.type === 'summon') summonIds.push(ent.id);
       else if (ent.type === 'status' || ent.type === 'combatStatus') statusIds.push(ent.id);
     }
+    const skillIds = [...new Set(pub.characters.flatMap((c) => c.skills.map((s) => s.id)))];
     const artifactCardIds = pub.actionCards
       .filter((c) => c.tags.includes('GCG_TAG_ARTIFACT'))
       .map((c) => c.id);
     const coverage = computeAssetCoverage({
       standardCharacterIds: pub.characters.map((c) => c.id),
       standardActionCardIds: pub.actionCards.map((c) => c.id),
+      skillIds,
       summonIds,
       statusIds,
       artifactCardIds,
       pack: localAssetManifest,
     });
     res.json({ ok: true, coverage });
+  });
+
+  app.get('/api/legal', (_req, res) => {
+    res.json({
+      ok: true,
+      service: 'polaris-gitcg',
+      gameVersion: GITCG_GAME_VERSION,
+      license: 'AGPL-3.0-or-later',
+      correspondingSourceUrl: config.sourceRepoUrl,
+      engineDependencies: [
+        { name: '@gi-tcg/core', version: '0.21.0', license: 'AGPL-3.0-or-later', upstream: 'https://github.com/piovium/genius-invokation' },
+        { name: '@gi-tcg/data', version: '0.21.0', license: 'AGPL-3.0-or-later', upstream: 'https://github.com/piovium/genius-invokation' },
+        { name: '@gi-tcg/assets-manager', version: '0.21.0', license: 'AGPL-3.0-or-later', upstream: 'https://github.com/piovium/genius-invokation' },
+        { name: '@gi-tcg/typings', version: '0.21.0', license: 'AGPL-3.0-or-later', upstream: 'https://github.com/piovium/genius-invokation' },
+      ],
+      assetNotice: '内置矢量主题与 Web Audio 音效均为 Polaris 原创；原神官方原画版权归 HoYoverse 所有，默认不包含版权图像，仅支持管理员或玩家在本地自行加载授权素材包。',
+      statePersistenceNote: '对局状态仅驻留于服务端内存中；若服务端进程重启，原进行中的房间无法恢复，玩家将收到明确的重启/失效提示并可立即重建房间。',
+    });
   });
 
   if (config.serveClientDir && existsSync(config.serveClientDir)) {
@@ -537,6 +573,7 @@ export function createApp(options: { config?: Partial<ServerConfig> } = {}): App
         rooms.set(code, room);
         socketIndex.set(socket.id, { code, playerId });
         void socket.join(code);
+        logEvent('info', 'room_created', { code, deckId: resolvedDeck.deckId });
 
         ack(
           ok({
@@ -611,7 +648,9 @@ export function createApp(options: { config?: Partial<ServerConfig> } = {}): App
       guarded<{ roomCode: string; playerId: string; sessionToken: string }>((payload, ack: Ack<JoinRoomResult>) => {
         const code = normalizeRoomCode(payload?.roomCode);
         const room = rooms.get(code);
-        if (!room) return ack(fail('ROOM_NOT_FOUND', '房间不存在或已结束'));
+        if (!room) {
+          return ack(fail('ROOM_NOT_FOUND', '房间不存在或服务端已重启，原对局状态无法恢复，请重新创建房间'));
+        }
         const player = room.players.get(String(payload?.playerId ?? ''));
         if (!player || !tokenHashesMatch(player.tokenHash, String(payload?.sessionToken ?? ''))) {
           return ack(fail('INVALID_SESSION', '会话令牌无效'));

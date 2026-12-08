@@ -107,6 +107,7 @@ export type AssetCategoryName =
   | 'characterPortraits'
   | 'characterAvatars'
   | 'cardArtworks'
+  | 'skillIcons'
   | 'summonArtworks'
   | 'statusIcons'
   | 'artifactIcons'
@@ -122,12 +123,18 @@ export interface AssetPackOverrides {
   packName?: string;
   license?: string;
   baseUrl?: string;
+  gameVersion?: string;
   characterPortraits?: Record<number, string>;
   characterAvatars?: Record<number, string>;
   cardArtworks?: Record<number, string>;
+  skillIcons?: Record<number, string>;
   summonArtworks?: Record<number, string>;
   statusIcons?: Record<number, string>;
   artifactIcons?: Record<number, string>;
+  thumbnails?: {
+    characterPortraits?: Record<number, string>;
+    cardArtworks?: Record<number, string>;
+  };
   elementIcons?: Record<number, string>;
   diceIcons?: Record<number, string>;
   weaponIcons?: Record<string, string>;
@@ -182,12 +189,18 @@ export function registerAssetPack(pack: AssetPackOverrides): void {
     packName: pack.packName ?? activeOverrides.packName,
     license: pack.license ?? activeOverrides.license,
     baseUrl: pack.baseUrl ?? activeOverrides.baseUrl,
+    gameVersion: pack.gameVersion ?? activeOverrides.gameVersion,
     characterPortraits: { ...activeOverrides.characterPortraits, ...pack.characterPortraits },
     characterAvatars: { ...activeOverrides.characterAvatars, ...pack.characterAvatars },
     cardArtworks: { ...activeOverrides.cardArtworks, ...pack.cardArtworks },
+    skillIcons: { ...activeOverrides.skillIcons, ...pack.skillIcons },
     summonArtworks: { ...activeOverrides.summonArtworks, ...pack.summonArtworks },
     statusIcons: { ...activeOverrides.statusIcons, ...pack.statusIcons },
     artifactIcons: { ...activeOverrides.artifactIcons, ...pack.artifactIcons },
+    thumbnails: {
+      characterPortraits: { ...activeOverrides.thumbnails?.characterPortraits, ...pack.thumbnails?.characterPortraits },
+      cardArtworks: { ...activeOverrides.thumbnails?.cardArtworks, ...pack.thumbnails?.cardArtworks },
+    },
     elementIcons: { ...activeOverrides.elementIcons, ...pack.elementIcons },
     diceIcons: { ...activeOverrides.diceIcons, ...pack.diceIcons },
     weaponIcons: { ...activeOverrides.weaponIcons, ...pack.weaponIcons },
@@ -242,59 +255,90 @@ export function resolveBuiltinIconUrl(name: keyof typeof BUILTIN_ICON_PATHS, bas
   return withPrefix(BUILTIN_ICON_PATHS[name], basePrefix);
 }
 
-export function resolveCharacterAsset(definitionId: number): ResolvedVisualAsset {
-  const url = activeOverrides.characterPortraits?.[definitionId];
-  const el = resolveElementAsset(inferElementFromCharId(definitionId));
+export function resolveCharacterAsset(definitionId: number, basePrefix = activeBasePrefix): ResolvedVisualAsset {
+  const raw = activeOverrides.characterPortraits?.[definitionId];
+  const url = raw ? withPrefix(raw, basePrefix) : undefined;
+  const el = resolveElementAsset(inferElementFromCharId(definitionId), basePrefix);
   return url && !brokenAssetUrls.has(url)
     ? { kind: 'image', url, accent: el.color }
     : { kind: 'placeholder', accent: el.color };
 }
 
-export function resolveCharacterAvatarAsset(definitionId: number): ResolvedVisualAsset {
-  const url = activeOverrides.characterAvatars?.[definitionId] ?? activeOverrides.characterPortraits?.[definitionId];
-  const el = resolveElementAsset(inferElementFromCharId(definitionId));
+export function resolveCharacterThumbnailAsset(definitionId: number, basePrefix = activeBasePrefix): ResolvedVisualAsset {
+  const thumb = activeOverrides.thumbnails?.characterPortraits?.[definitionId];
+  if (thumb) {
+    const tUrl = withPrefix(thumb, basePrefix);
+    if (!brokenAssetUrls.has(tUrl)) {
+      return { kind: 'image', url: tUrl, accent: resolveElementAsset(inferElementFromCharId(definitionId), basePrefix).color };
+    }
+  }
+  return resolveCharacterAsset(definitionId, basePrefix);
+}
+
+export function resolveCharacterAvatarAsset(definitionId: number, basePrefix = activeBasePrefix): ResolvedVisualAsset {
+  const raw = activeOverrides.characterAvatars?.[definitionId] ?? activeOverrides.characterPortraits?.[definitionId];
+  const url = raw ? withPrefix(raw, basePrefix) : undefined;
+  const el = resolveElementAsset(inferElementFromCharId(definitionId), basePrefix);
   return url && !brokenAssetUrls.has(url)
     ? { kind: 'image', url, accent: el.color }
     : { kind: 'placeholder', accent: el.color };
 }
 
-export function resolveCardAsset(definitionId: number, fallbackUrl?: string): ResolvedVisualAsset {
-  const url = activeOverrides.cardArtworks?.[definitionId] ?? activeOverrides.artifactIcons?.[definitionId];
+export function resolveCardAsset(definitionId: number, fallbackUrl?: string, basePrefix = activeBasePrefix): ResolvedVisualAsset {
+  const raw = activeOverrides.cardArtworks?.[definitionId] ?? activeOverrides.artifactIcons?.[definitionId];
+  const url = raw ? withPrefix(raw, basePrefix) : undefined;
   if (url && !brokenAssetUrls.has(url)) {
     return { kind: 'image', url, accent: '#e0b25b' };
   }
   return { kind: 'placeholder', url: fallbackUrl, accent: '#e0b25b' };
 }
 
+export function resolveCardThumbnailAsset(definitionId: number, fallbackUrl?: string, basePrefix = activeBasePrefix): ResolvedVisualAsset {
+  const thumb = activeOverrides.thumbnails?.cardArtworks?.[definitionId];
+  if (thumb) {
+    const tUrl = withPrefix(thumb, basePrefix);
+    if (!brokenAssetUrls.has(tUrl)) return { kind: 'image', url: tUrl, accent: '#e0b25b' };
+  }
+  return resolveCardAsset(definitionId, fallbackUrl, basePrefix);
+}
+
+export function resolveSkillIconAsset(skillId: number, basePrefix = activeBasePrefix): ResolvedVisualAsset {
+  const raw = activeOverrides.skillIcons?.[skillId];
+  const url = raw ? withPrefix(raw, basePrefix) : undefined;
+  if (url && !brokenAssetUrls.has(url)) return { kind: 'image', url, accent: '#f6dc9a' };
+  return { kind: 'placeholder', accent: '#f6dc9a' };
+}
+
 export function resolveSummonAsset(definitionId: number, basePrefix = activeBasePrefix): ResolvedVisualAsset {
-  const url = activeOverrides.summonArtworks?.[definitionId] ?? activeOverrides.cardArtworks?.[definitionId];
+  const raw = activeOverrides.summonArtworks?.[definitionId] ?? activeOverrides.cardArtworks?.[definitionId];
+  const url = raw ? withPrefix(raw, basePrefix) : undefined;
   if (url && !brokenAssetUrls.has(url)) return { kind: 'image', url, accent: '#67e8f9' };
   return { kind: 'placeholder', url: resolveBuiltinIconUrl('summon', basePrefix), accent: '#67e8f9' };
 }
 
 export function resolveStatusIconAsset(definitionId: number, basePrefix = activeBasePrefix): ResolvedVisualAsset {
-  const url = activeOverrides.statusIcons?.[definitionId];
+  const raw = activeOverrides.statusIcons?.[definitionId];
+  const url = raw ? withPrefix(raw, basePrefix) : undefined;
   if (url && !brokenAssetUrls.has(url)) return { kind: 'image', url, accent: '#fde68a' };
   return { kind: 'placeholder', url: resolveBuiltinIconUrl('status', basePrefix), accent: '#fde68a' };
 }
 
 export function resolveBoardAssets(basePrefix = activeBasePrefix): { cardBackUrl: string; boardBackgroundUrl: string } {
-  const cardBack = activeOverrides.cardBackUrl && !brokenAssetUrls.has(activeOverrides.cardBackUrl)
-    ? activeOverrides.cardBackUrl
-    : withPrefix('assets/card-back.svg', basePrefix);
-  const boardBg = activeOverrides.boardBackgroundUrl && !brokenAssetUrls.has(activeOverrides.boardBackgroundUrl)
-    ? activeOverrides.boardBackgroundUrl
-    : withPrefix('assets/board-bg.svg', basePrefix);
+  const rawCardBack = activeOverrides.cardBackUrl ? withPrefix(activeOverrides.cardBackUrl, basePrefix) : undefined;
+  const rawBoardBg = activeOverrides.boardBackgroundUrl ? withPrefix(activeOverrides.boardBackgroundUrl, basePrefix) : undefined;
+  const cardBack = rawCardBack && !brokenAssetUrls.has(rawCardBack) ? rawCardBack : withPrefix('assets/card-back.svg', basePrefix);
+  const boardBg = rawBoardBg && !brokenAssetUrls.has(rawBoardBg) ? rawBoardBg : withPrefix('assets/board-bg.svg', basePrefix);
   return {
     cardBackUrl: cardBack,
     boardBackgroundUrl: boardBg,
   };
 }
 
-/** 计算当前资源包在全部 13 类素材上的覆盖率，明确区分官方/外部导入图片与内置原创矢量回退 */
+/** 计算当前资源包在全部 14 类素材上的覆盖率，明确区分官方/外部导入图片与内置原创矢量回退 */
 export function computeAssetCoverage(params: {
   standardCharacterIds: readonly number[];
   standardActionCardIds: readonly number[];
+  skillIds?: readonly number[];
   summonIds: readonly number[];
   statusIds: readonly number[];
   artifactCardIds: readonly number[];
@@ -304,6 +348,8 @@ export function computeAssetCoverage(params: {
   const charHits = params.standardCharacterIds.filter((id) => Boolean(pack.characterPortraits?.[id]));
   const avatarHits = params.standardCharacterIds.filter((id) => Boolean(pack.characterAvatars?.[id] ?? pack.characterPortraits?.[id]));
   const cardHits = params.standardActionCardIds.filter((id) => Boolean(pack.cardArtworks?.[id]));
+  const skillIds = params.skillIds ?? [];
+  const skillHits = skillIds.filter((id) => Boolean(pack.skillIcons?.[id]));
   const summonHits = params.summonIds.filter((id) => Boolean(pack.summonArtworks?.[id]));
   const statusHits = params.statusIds.filter((id) => Boolean(pack.statusIcons?.[id]));
   const artifactHits = params.artifactCardIds.filter((id) => Boolean(pack.artifactIcons?.[id] ?? pack.cardArtworks?.[id]));
@@ -320,6 +366,7 @@ export function computeAssetCoverage(params: {
       { category: 'characterPortraits', label: '标准角色牌立绘', totalExpected: params.standardCharacterIds.length, officialArtCount: charHits.length, builtinVectorFallbackCount: params.standardCharacterIds.length - charHits.length, missingCustomCount: missingChars.length, license: charHits.length ? (pack.license || '用户本地导入') : '内置元素+武器徽章 SVG 回退' },
       { category: 'characterAvatars', label: '角色头像', totalExpected: params.standardCharacterIds.length, officialArtCount: avatarHits.length, builtinVectorFallbackCount: params.standardCharacterIds.length - avatarHits.length, missingCustomCount: params.standardCharacterIds.length - avatarHits.length, license: avatarHits.length ? (pack.license || '用户本地导入') : '内置角色元素徽章 SVG 回退' },
       { category: 'cardArtworks', label: '标准行动牌插画', totalExpected: params.standardActionCardIds.length, officialArtCount: cardHits.length, builtinVectorFallbackCount: params.standardActionCardIds.length - cardHits.length, missingCustomCount: missingCards.length, license: cardHits.length ? (pack.license || '用户本地导入') : '内置类别纹章 SVG 回退' },
+      { category: 'skillIcons', label: '角色技能图标', totalExpected: skillIds.length, officialArtCount: skillHits.length, builtinVectorFallbackCount: skillIds.length - skillHits.length, missingCustomCount: skillIds.length - skillHits.length, license: skillHits.length ? (pack.license || '用户本地导入') : '文字+费用晶石回退' },
       { category: 'cardBack', label: '卡牌背面', totalExpected: 1, officialArtCount: pack.cardBackUrl ? 1 : 0, builtinVectorFallbackCount: pack.cardBackUrl ? 0 : 1, missingCustomCount: pack.cardBackUrl ? 0 : 1, license: 'Polaris 原创 SVG' },
       { category: 'boardBackground', label: '牌桌背景', totalExpected: 1, officialArtCount: pack.boardBackgroundUrl ? 1 : 0, builtinVectorFallbackCount: pack.boardBackgroundUrl ? 0 : 1, missingCustomCount: pack.boardBackgroundUrl ? 0 : 1, license: 'Polaris 原创 SVG' },
       { category: 'elementIcons', label: '元素图标', totalExpected: 9, officialArtCount: 9, builtinVectorFallbackCount: 0, missingCustomCount: 0, license: 'Polaris 原创矢量 SVG (本地全覆盖)' },
