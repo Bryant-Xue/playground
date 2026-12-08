@@ -1,0 +1,19 @@
+[Unit]
+Description=Polaris Genius Invokation TCG (v7.1.0, AGPL-3.0)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/playground/games/polaris-gitcg
+Environment=NODE_ENV=production
+Environment=PORT=3005
+Environment=HOST=127.0.0.1
+Environment=PATH_PREFIX=/gitcg
+ExecStart=/usr/bin/env node packages/server/dist/index.js
+Restart=always
+RestartSec=3
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
