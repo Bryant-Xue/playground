@@ -10,6 +10,7 @@ import {
   PROTOCOL_VERSION,
   type GitcgGameEvent,
   type LegalActionKind,
+  type LegalActionPreviewItem,
   type LegalActionView,
   type PendingPromptView,
   type PlayerSide,
@@ -303,16 +304,45 @@ export function sanitizePendingPrompt(
     case 'action': {
       const actions: LegalActionView[] = r.value.action.map((act, index) => {
         const desc = describeAction(act, viewer, rawState, catalog);
-        const reason = VALIDITY_REASON[act.validity];
+        const reason = VALIDITY_REASON[act.validity] || undefined;
+        const preview: LegalActionPreviewItem[] = [];
+        for (const p of act.preview ?? []) {
+          const m = p.mutation;
+          if (!m) continue;
+          if (m.$case === 'damage') {
+            const isHeal = m.value.healKind !== PbHealKind.NOT_A_HEAL;
+            preview.push({
+              type: isHeal ? 'heal' : 'damage',
+              targetId: m.value.targetId,
+              damage: isHeal ? undefined : m.value.value,
+              heal: isHeal ? m.value.value : undefined,
+              damageType: m.value.damageType,
+              reactionType: m.value.reactionType,
+            });
+          } else if (m.$case === 'applyAura') {
+            preview.push({
+              type: 'applyAura',
+              targetId: m.value.targetId,
+              elementType: m.value.elementType,
+              reactionType: m.value.reactionType,
+            });
+          } else if (m.$case === 'switchActive') {
+            preview.push({ type: 'switchActive', targetId: m.value.characterId });
+          } else if (m.$case === 'createEntity') {
+            preview.push({ type: 'createEntity' });
+          }
+        }
         return {
           index,
           kind: desc.kind,
           label: reason ? `${desc.label}（${reason}）` : desc.label,
           valid: act.validity === ActionValidity.VALID,
           validityCode: act.validity,
+          validityReason: reason,
           isFast: act.isFast,
           requiredCost: (act.requiredCost ?? []).map((c) => ({ type: c.type, count: c.count })),
           autoSelectedDice: (act.autoSelectedDice ?? []).map((d) => Number(d)),
+          preview: preview.length > 0 ? preview : undefined,
           ...desc.extra,
         };
       });

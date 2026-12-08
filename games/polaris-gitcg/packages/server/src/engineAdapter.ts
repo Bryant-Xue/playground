@@ -4,17 +4,19 @@
  *  - 封装 @gi-tcg/core 的异步 RPC 状态机为可查询、可校验、幂等防重、防过期请求的同步/事件接口
  *  - 确保非法行动在送入核心引擎前被拦截，不改变任何合法状态
  */
-import type {
-  DeckSpec,
-  GitcgGameEvent,
-  PendingPromptView,
-  PlayerActionSubmission,
-  PlayerSide,
-  PlayerVisibleState,
+import {
+  DICE_CODE,
+  DICE_REQUIREMENT_CODE,
+  type DeckSpec,
+  type GitcgGameEvent,
+  type PendingPromptView,
+  type PlayerActionSubmission,
+  type PlayerSide,
+  type PlayerVisibleState,
 } from '@gitcg/shared';
 import { getCatalog, type GitcgCatalog } from './cardCatalog.js';
 import { validateDeck } from './deckValidator.js';
-import { deterministicShuffle, generateSecureSeed } from './rng.js';
+import { deriveEngineSeed, deterministicShuffle, generateMatchSeedHex } from './rng.js';
 import { sanitizeMutationForViewer, sanitizePendingPrompt, sanitizeVisibleState } from './sanitizer.js';
 import {
   ActionValidity,
@@ -34,7 +36,7 @@ export interface RecordedActionStep {
 
 export interface MatchReplayRecord {
   gameVersion: 'v7.1.0';
-  seed: number;
+  seed: number | string;
   decks: [DeckSpec, DeckSpec];
   actions: RecordedActionStep[];
 }
@@ -42,7 +44,7 @@ export interface MatchReplayRecord {
 export interface MatchSessionOptions {
   matchId: string;
   decks: [DeckSpec, DeckSpec];
-  seed?: number;
+  seed?: number | string;
   alwaysOmni?: [boolean, boolean];
   noShuffle?: boolean;
   catalog?: GitcgCatalog;
@@ -64,9 +66,48 @@ export type SubmitActionResult =
   | { ok: true; duplicate?: boolean; stateVersion: number }
   | { ok: false; code: 'MATCH_ENDED' | 'STALE_PROMPT' | 'INVALID_ACTION' | 'DUPLICATE_REQUEST'; message: string };
 
+/** 按照 @gi-tcg/utils checkDice 规则校验手动选择的元素骰是否满足 requiredCost */
+function satisfiesRequiredCost(
+  requiredCost: readonly { type: number; count: number }[],
+  usedDice: readonly number[],
+): boolean {
+  const alignedReq = requiredCost.find((r) => r.type === DICE_REQUIREMENT_CODE.ALIGNED);
+  if (alignedReq) {
+    if (usedDice.length !== alignedReq.count) return false;
+    const distinct = new Set(usedDice);
+    return (
+      (distinct.size === 0 && alignedReq.count === 0) ||
+      distinct.size === 1 ||
+      (distinct.size === 2 && distinct.has(DICE_CODE.OMNI))
+    );
+  }
+
+  const remaining = usedDice.slice();
+  let voidCount = 0;
+  for (const req of requiredCost) {
+    if (req.type === DICE_REQUIREMENT_CODE.ENERGY || req.type === DICE_REQUIREMENT_CODE.LEGEND) continue;
+    if (req.type === DICE_REQUIREMENT_CODE.VOID) {
+      voidCount += req.count;
+      continue;
+    }
+    for (let i = 0; i < req.count; i += 1) {
+      const exactIdx = remaining.indexOf(req.type);
+      if (exactIdx !== -1) {
+        remaining.splice(exactIdx, 1);
+      } else {
+        const omniIdx = remaining.indexOf(DICE_CODE.OMNI);
+        if (omniIdx === -1) return false;
+        remaining.splice(omniIdx, 1);
+      }
+    }
+  }
+  return remaining.length === voidCount;
+}
+
 export class GitcgMatchSession {
   readonly matchId: string;
-  readonly seed: number;
+  readonly seed: number | string;
+  readonly engineSeed: number;
   readonly catalog: GitcgCatalog;
   private readonly decks: [DeckSpec, DeckSpec];
   private readonly game: GameInstance;
@@ -87,12 +128,14 @@ export class GitcgMatchSession {
 
   private constructor(
     opts: MatchSessionOptions,
-    seed: number,
+    seed: number | string,
+    engineSeed: number,
     catalog: GitcgCatalog,
     game: GameInstance,
   ) {
     this.matchId = opts.matchId;
     this.seed = seed;
+    this.engineSeed = engineSeed;
     this.decks = [
       { characters: [...opts.decks[0].characters], cards: [...opts.decks[0].cards] },
       { characters: [...opts.decks[1].characters], cards: [...opts.decks[1].cards] },
@@ -113,9 +156,10 @@ export class GitcgMatchSession {
       }
     }
 
-    const seed = typeof opts.seed === 'number' ? opts.seed : generateSecureSeed();
-    const cards0 = opts.noShuffle ? [...opts.decks[0].cards] : deterministicShuffle(opts.decks[0].cards, seed ^ 0x9e3779b1);
-    const cards1 = opts.noShuffle ? [...opts.decks[1].cards] : deterministicShuffle(opts.decks[1].cards, seed ^ 0x85ebca77);
+    const seed = opts.seed !== undefined && opts.seed !== '' ? opts.seed : generateMatchSeedHex();
+    const engineSeed = deriveEngineSeed(seed);
+    const cards0 = opts.noShuffle ? [...opts.decks[0].cards] : deterministicShuffle(opts.decks[0].cards, seed, 'deck:p0');
+    const cards1 = opts.noShuffle ? [...opts.decks[1].cards] : deterministicShuffle(opts.decks[1].cards, seed, 'deck:p1');
 
     const initialState = Game.createInitialState({
       decks: [
@@ -124,14 +168,14 @@ export class GitcgMatchSession {
       ],
       data: catalog.data,
       versionBehavior: 'v7.1.0',
-      randomSeed: seed,
+      randomSeed: engineSeed,
     });
 
     const game = new Game(initialState);
     if (opts.alwaysOmni?.[0]) game.players[0].config.alwaysOmni = true;
     if (opts.alwaysOmni?.[1]) game.players[1].config.alwaysOmni = true;
 
-    const session = new GitcgMatchSession(opts, seed, catalog, game);
+    const session = new GitcgMatchSession(opts, seed, engineSeed, catalog, game);
     session.attachEngineHandlers();
     session.startEngineLoop();
     return session;
@@ -410,13 +454,39 @@ export class GitcgMatchSession {
         const ownDice = this.game.state.players[side]!.dice;
         const dicePool = new Map<number, number>();
         for (const d of ownDice) dicePool.set(Number(d), (dicePool.get(Number(d)) ?? 0) + 1);
-        const usedDice = Array.isArray(submission.usedDice) && submission.usedDice.length > 0
-          ? submission.usedDice
+        const manualProvided = Array.isArray(submission.usedDice);
+        const usedDice = manualProvided && submission.usedDice.length > 0
+          ? submission.usedDice.map((d) => Number(d))
           : chosen.autoSelectedDice.map((d) => Number(d));
         for (const d of usedDice) {
           const left = dicePool.get(d) ?? 0;
-          if (left <= 0) return { ok: false, message: '所选消耗骰子不存在' };
+          if (left <= 0) return { ok: false, message: '所选消耗骰子不存在或数量不足' };
           dicePool.set(d, left - 1);
+        }
+        if (!satisfiesRequiredCost(chosen.requiredCost ?? [], usedDice)) {
+          return { ok: false, message: '所选元素骰不满足当前行动的费用要求' };
+        }
+        if (
+          chosen.action?.$case === 'elementalTuning' &&
+          !this.game.players[side]!.config.allowTuningAnyDice
+        ) {
+          const activeChar = this.game.state.players[side]!.characters.find(
+            (c) => c.id === this.game.state.players[side]!.activeCharacterId,
+          );
+          const tagToDice: Record<string, number> = {
+            cryo: DICE_CODE.CRYO,
+            hydro: DICE_CODE.HYDRO,
+            pyro: DICE_CODE.PYRO,
+            electro: DICE_CODE.ELECTRO,
+            anemo: DICE_CODE.ANEMO,
+            geo: DICE_CODE.GEO,
+            dendro: DICE_CODE.DENDRO,
+          };
+          const elTag = activeChar?.definition.tags.find((t) => t in tagToDice);
+          const activeEl = elTag ? tagToDice[elTag]! : 0;
+          if (usedDice.length !== 1 || usedDice[0] === DICE_CODE.OMNI || (activeEl > 0 && usedDice[0] === activeEl)) {
+            return { ok: false, message: '元素调和不能消耗万能骰或当前出战角色同元素骰' };
+          }
         }
         return {
           ok: true,

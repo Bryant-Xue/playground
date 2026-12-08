@@ -16,12 +16,14 @@
     "build": "npm run build:vendor && npm run build -w @gitcg/shared && npm run build -w @gitcg/server && npm run build -w @gitcg/client",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run build:vendor && vitest run",
+    "test:e2e": "playwright test",
     "audit:cards": "npm run build:vendor && tsx scripts/audit-cards.mjs",
     "dev:server": "npm run build:vendor && tsx watch packages/server/src/index.ts",
     "dev:client": "npm run dev -w @gitcg/client",
     "start": "node packages/server/dist/index.js"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@types/node": "^22.10.2",
     "esbuild": "^0.24.2",
     "tsx": "^4.19.2",

@@ -132,15 +132,27 @@ export interface SanitizedPlayerView {
 
 export type LegalActionKind = 'switchActive' | 'playCard' | 'useSkill' | 'elementalTuning' | 'declareEnd';
 
+export interface LegalActionPreviewItem {
+  type: 'damage' | 'heal' | 'applyAura' | 'switchActive' | 'createEntity' | 'other';
+  targetId?: number;
+  damage?: number;
+  damageType?: number;
+  reactionType?: number;
+  heal?: number;
+  elementType?: number;
+}
+
 export interface LegalActionView {
   index: number;
   kind: LegalActionKind;
   label: string;
   valid: boolean;
   validityCode: number;
+  validityReason?: string;
   isFast: boolean;
   requiredCost: DiceCostItem[];
   autoSelectedDice: number[];
+  preview?: LegalActionPreviewItem[];
   characterId?: number;
   characterDefinitionId?: number;
   skillDefinitionId?: number;
@@ -305,4 +317,96 @@ export function validateNickname(input: string): { valid: boolean; value: string
   if (value.length < 1) return { valid: false, value, error: '请输入昵称' };
   if ([...value].length > 12) return { valid: false, value, error: '昵称最多 12 个字符' };
   return { valid: true, value };
+}
+
+/* ------------------------------ 卡牌图鉴与牌组构筑契约 ------------------------------ */
+
+export interface CatalogSkillView {
+  id: number;
+  name: string;
+  englishName: string;
+  skillType: 'normal' | 'elemental' | 'burst' | 'passive' | 'technique';
+  description: string;
+  playCost: DiceCostItem[];
+}
+
+export interface CatalogCharacterView {
+  id: number;
+  shareId: number | null;
+  obtainable: boolean;
+  sinceVersion: string | null;
+  name: string;
+  englishName: string;
+  element: number;
+  weaponTag: string;
+  factionTags: string[];
+  tags: string[];
+  hp: number;
+  maxEnergy: number;
+  storyTitle: string;
+  storyText: string;
+  skills: CatalogSkillView[];
+  relatedEntityIds: number[];
+  talentCardIds: number[];
+}
+
+export interface CatalogActionCardView {
+  id: number;
+  shareId: number | null;
+  obtainable: boolean;
+  sinceVersion: string | null;
+  type: 'eventCard' | 'equipment' | 'support';
+  name: string;
+  englishName: string;
+  tags: string[];
+  playCost: DiceCostItem[];
+  description: string;
+  storyTitle: string;
+  storyText: string;
+  relatedCharacterId: number | null;
+  relatedCharacterTags: string[];
+  relatedEntityIds: number[];
+}
+
+export interface CatalogDerivedEntityView {
+  id: number;
+  type: 'status' | 'combatStatus' | 'summon' | 'eventCard' | 'equipment' | 'support';
+  name: string;
+  englishName: string;
+  description: string;
+  tags: string[];
+  shownTokenName?: string | null;
+}
+
+export interface CatalogKeywordView {
+  id: number;
+  name: string;
+  description: string;
+}
+
+export interface CatalogPayload {
+  gameVersion: typeof GITCG_GAME_VERSION;
+  characters: CatalogCharacterView[];
+  actionCards: CatalogActionCardView[];
+  derivedEntities: Record<number, CatalogDerivedEntityView>;
+  keywords: CatalogKeywordView[];
+}
+
+export interface SavedDeckRecord {
+  id: string;
+  name: string;
+  deck: DeckSpec;
+  updatedAt: number;
+  source?: 'custom' | 'preset' | 'imported';
+}
+
+export interface DeckShareEncodeResult {
+  code: string;
+  format: 'official-genshin-v7.1.0';
+}
+
+export interface DeckShareDecodeResult {
+  deck: DeckSpec;
+  validation: DeckValidationResult;
+  format: 'official-genshin-v7.1.0';
 }

@@ -4,8 +4,8 @@
  *  - 每场对局由独立的 GitcgMatchSession 实例隔离托管，异常边界保证单局崩溃不影响其他房间或主进程
  *  - 支持 PATH_PREFIX=/gitcg 与 SERVE_CLIENT_DIR 静态资源托管
  */
-import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,10 +15,12 @@ import {
   GITCG_GAME_VERSION,
   PRESET_DECKS,
   ROOM_CODE_ALPHABET,
+  computeAssetCoverage,
   findPresetDeck,
   normalizeRoomCode,
   validateNickname,
   type AckResponse,
+  type AssetPackOverrides,
   type DeckSpec,
   type ErrorCode,
   type JoinRoomResult,
@@ -32,9 +34,17 @@ import { getCatalog } from './cardCatalog.js';
 import { loadConfig, type ServerConfig } from './config.js';
 import { validateDeck } from './deckValidator.js';
 import { GitcgMatchSession } from './engineAdapter.js';
+import { decodeDeckShareCode, encodeDeckShareCode } from './shareCode.js';
 
 function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
+}
+
+function tokenHashesMatch(expectedHex: string, candidateToken: string): boolean {
+  const actualHex = hashToken(candidateToken);
+  const a = Buffer.from(expectedHex, 'hex');
+  const b = Buffer.from(actualHex, 'hex');
+  return a.length === b.length && timingSafeEqual(a, b);
 }
 
 export interface PlayerRecord {
@@ -234,10 +244,25 @@ export function createApp(options: { config?: Partial<ServerConfig> } = {}): App
         cleanupRoom(code, '房间长时间未操作，已自动回收');
       }
     }
-  }, 60_000);
+  }, Math.max(20, config.gcIntervalMs));
   gcInterval.unref();
 
+  let localAssetManifest: AssetPackOverrides = {};
+  if (config.assetPackDir && existsSync(config.assetPackDir)) {
+    const manifestPath = path.join(config.assetPackDir, 'manifest.json');
+    if (existsSync(manifestPath)) {
+      try {
+        localAssetManifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as AssetPackOverrides;
+      } catch (err) {
+        console.warn('[gitcg] 读取本地扩展素材包 manifest.json 失败:', err);
+      }
+    }
+    app.use('/assets-pack', express.static(config.assetPackDir));
+  }
+
   /* ------------------------------ HTTP API ------------------------------ */
+
+  app.use(express.json({ limit: '64kb' }));
 
   app.get('/healthz', (_req, res) => {
     let activeMatches = 0;
@@ -288,6 +313,77 @@ export function createApp(options: { config?: Partial<ServerConfig> } = {}): App
       audit: catalog.audit(),
       sourceRepoUrl: config.sourceRepoUrl,
     });
+  });
+
+  app.get('/api/catalog', (_req, res) => {
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.json({
+      ok: true,
+      catalog: catalog.toPublicCatalog(),
+    });
+  });
+
+  app.post('/api/deck/validate', (req, res) => {
+    const deck = req.body?.deck as DeckSpec | undefined;
+    if (!deck) {
+      res.status(400).json({ ok: false, error: { code: 'INVALID_DECK', message: '缺少牌组数据' } });
+      return;
+    }
+    const validation = validateDeck(deck, catalog);
+    res.json({ ok: validation.ok, validation });
+  });
+
+  app.post('/api/deck/encode', (req, res) => {
+    const deck = req.body?.deck as DeckSpec | undefined;
+    if (!deck) {
+      res.status(400).json({ ok: false, error: { code: 'INVALID_DECK', message: '缺少牌组数据' } });
+      return;
+    }
+    try {
+      const data = encodeDeckShareCode(deck, catalog);
+      res.json({ ok: true, data });
+    } catch (err) {
+      res.status(400).json({ ok: false, error: { code: 'INVALID_DECK', message: (err as Error).message } });
+    }
+  });
+
+  app.post('/api/deck/decode', (req, res) => {
+    const code = String(req.body?.code ?? '');
+    try {
+      const data = decodeDeckShareCode(code, catalog);
+      res.json({ ok: true, data });
+    } catch (err) {
+      res.status(400).json({ ok: false, error: { code: 'INVALID_DECK', message: (err as Error).message } });
+    }
+  });
+
+  app.get('/api/assets/manifest', (_req, res) => {
+    res.json({
+      ok: true,
+      pack: localAssetManifest,
+    });
+  });
+
+  app.get('/api/assets/coverage', (_req, res) => {
+    const pub = catalog.toPublicCatalog();
+    const summonIds: number[] = [];
+    const statusIds: number[] = [];
+    for (const ent of Object.values(pub.derivedEntities)) {
+      if (ent.type === 'summon') summonIds.push(ent.id);
+      else if (ent.type === 'status' || ent.type === 'combatStatus') statusIds.push(ent.id);
+    }
+    const artifactCardIds = pub.actionCards
+      .filter((c) => c.tags.includes('GCG_TAG_ARTIFACT'))
+      .map((c) => c.id);
+    const coverage = computeAssetCoverage({
+      standardCharacterIds: pub.characters.map((c) => c.id),
+      standardActionCardIds: pub.actionCards.map((c) => c.id),
+      summonIds,
+      statusIds,
+      artifactCardIds,
+      pack: localAssetManifest,
+    });
+    res.json({ ok: true, coverage });
   });
 
   if (config.serveClientDir && existsSync(config.serveClientDir)) {
@@ -374,9 +470,31 @@ export function createApp(options: { config?: Partial<ServerConfig> } = {}): App
       room.disconnectTimers.set(player.id, timer);
     }
 
+    function resolveRequestedDeck(payload?: { deckId?: string; deck?: DeckSpec; deckName?: string }):
+      | { ok: true; deckId: string; deckName: string; deck: DeckSpec }
+      | { ok: false; message: string } {
+      if (payload?.deck) {
+        const check = validateDeck(payload.deck, catalog);
+        if (!check.ok) {
+          return { ok: false, message: check.message ?? '自定义牌组不合法' };
+        }
+        return {
+          ok: true,
+          deckId: payload.deckId ? String(payload.deckId).slice(0, 40) : 'custom',
+          deckName: String(payload.deckName || '自定义牌组').trim().slice(0, 32) || '自定义牌组',
+          deck: {
+            characters: [...payload.deck.characters],
+            cards: [...payload.deck.cards],
+          },
+        };
+      }
+      const preset = findPresetDeck(String(payload?.deckId ?? PRESET_DECKS[0]!.id));
+      return { ok: true, deckId: preset.id, deckName: preset.name, deck: preset.deck };
+    }
+
     socket.on(
       'room:create',
-      guarded<{ nickname: string; deckId?: string }>((payload, ack: Ack<JoinRoomResult>) => {
+      guarded<{ nickname: string; deckId?: string; deck?: DeckSpec; deckName?: string }>((payload, ack: Ack<JoinRoomResult>) => {
         const nick = validateNickname(payload?.nickname);
         if (!nick.valid) return ack(fail('INVALID_NICKNAME', nick.error!));
         if (rooms.size >= config.maxRooms) return ack(fail('ROOM_FULL', '服务器房间已满'));
@@ -386,7 +504,8 @@ export function createApp(options: { config?: Partial<ServerConfig> } = {}): App
           if (ipCount >= config.maxRoomsPerIp) return ack(fail('ROOM_FULL', '当前网络创建的房间过多'));
         }
 
-        const preset = findPresetDeck(payload?.deckId ?? PRESET_DECKS[0]!.id);
+        const resolvedDeck = resolveRequestedDeck(payload);
+        if (!resolvedDeck.ok) return ack(fail('INVALID_DECK', resolvedDeck.message));
         const code = genRoomCode();
         const playerId = randomUUID();
         const sessionToken = randomBytes(24).toString('hex');
@@ -399,9 +518,9 @@ export function createApp(options: { config?: Partial<ServerConfig> } = {}): App
           isReady: true,
           status: 'online',
           socketIds: new Set([socket.id]),
-          deckId: preset.id,
-          deckName: preset.name,
-          deck: preset.deck,
+          deckId: resolvedDeck.deckId,
+          deckName: resolvedDeck.deckName,
+          deck: resolvedDeck.deck,
         };
         const room: RoomRecord = {
           code,
@@ -434,7 +553,7 @@ export function createApp(options: { config?: Partial<ServerConfig> } = {}): App
 
     socket.on(
       'room:join',
-      guarded<{ roomCode: string; nickname: string; deckId?: string }>((payload, ack: Ack<JoinRoomResult>) => {
+      guarded<{ roomCode: string; nickname: string; deckId?: string; deck?: DeckSpec; deckName?: string }>((payload, ack: Ack<JoinRoomResult>) => {
         const code = normalizeRoomCode(payload?.roomCode);
         const room = rooms.get(code);
         if (!room) return ack(fail('ROOM_NOT_FOUND', '房间不存在或已解散'));
@@ -443,9 +562,15 @@ export function createApp(options: { config?: Partial<ServerConfig> } = {}): App
         const nick = validateNickname(payload?.nickname);
         if (!nick.valid) return ack(fail('INVALID_NICKNAME', nick.error!));
 
+        const resolvedDeck = resolveRequestedDeck({
+          deckId: payload?.deckId ?? PRESET_DECKS[1]!.id,
+          deck: payload?.deck,
+          deckName: payload?.deckName,
+        });
+        if (!resolvedDeck.ok) return ack(fail('INVALID_DECK', resolvedDeck.message));
+
         const usedSides = new Set([...room.players.values()].map((p) => p.side));
         const side: PlayerSide = usedSides.has(0) ? 1 : 0;
-        const preset = findPresetDeck(payload?.deckId ?? PRESET_DECKS[1]!.id);
         const playerId = randomUUID();
         const sessionToken = randomBytes(24).toString('hex');
 
@@ -458,9 +583,9 @@ export function createApp(options: { config?: Partial<ServerConfig> } = {}): App
           isReady: false,
           status: 'online',
           socketIds: new Set([socket.id]),
-          deckId: preset.id,
-          deckName: preset.name,
-          deck: preset.deck,
+          deckId: resolvedDeck.deckId,
+          deckName: resolvedDeck.deckName,
+          deck: resolvedDeck.deck,
         };
         room.players.set(playerId, player);
         room.lastActivityAt = Date.now();
@@ -488,7 +613,7 @@ export function createApp(options: { config?: Partial<ServerConfig> } = {}): App
         const room = rooms.get(code);
         if (!room) return ack(fail('ROOM_NOT_FOUND', '房间不存在或已结束'));
         const player = room.players.get(String(payload?.playerId ?? ''));
-        if (!player || player.tokenHash !== hashToken(String(payload?.sessionToken ?? ''))) {
+        if (!player || !tokenHashesMatch(player.tokenHash, String(payload?.sessionToken ?? ''))) {
           return ack(fail('INVALID_SESSION', '会话令牌无效'));
         }
 
