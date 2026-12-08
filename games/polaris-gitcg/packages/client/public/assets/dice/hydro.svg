@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="g-hydro" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#60a5fa" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#1e3a8a" stop-opacity="0.98"/>
+    </linearGradient>
+  </defs>
+  <polygon points="32,4 52,12 60,32 52,52 32,60 12,52 4,32 12,12" fill="url(#g-hydro)" stroke="#60a5fa" stroke-width="2.8"/>
+  <polygon points="32,12 46,18 52,32 46,46 32,52 18,46 12,32 18,18" fill="none" stroke="#60a5fa" stroke-opacity="0.35" stroke-width="1.4"/>
+  <g style="color:#60a5fa" transform="translate(11 11) scale(0.65)"><path d="M32 10C32 10 49 28 49 39a17 17 0 0 1-34 0C15 28 32 10 32 10Z" fill="currentColor" opacity="0.28" stroke="currentColor" stroke-width="3.6"/><path d="M25 40a7 7 0 0 0 9 7" stroke="#fff" stroke-width="2.6" stroke-linecap="round" fill="none" opacity="0.8"/></g>
+</svg>

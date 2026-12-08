@@ -1,0 +1,926 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  DICE_CODE,
+  resolveBoardAssets,
+  resolveBuiltinIconUrl,
+  resolveElementAsset,
+  type GitcgGameEvent,
+  type LegalActionView,
+  type PlayerActionSubmission,
+  type PlayerSide,
+  type PlayerVisibleState,
+  type RoomSnapshot,
+  type SanitizedCharacterView,
+  type SanitizedPlayerView,
+} from '@gitcg/shared';
+import { soundEngine } from '../audio/soundEngine';
+import type { CatalogIndex } from '../hooks/useCatalog';
+import { REACTION_NAMES, useEventAnimations } from '../hooks/useEventAnimations';
+import {
+  ActionCardArtworkTile,
+  CostBadges,
+  DiceBadge,
+  ElementBadge,
+} from './CardArtwork';
+import { CardDetailModal, type DetailTarget } from './CardDetailModal';
+
+const BASE = import.meta.env.BASE_URL || '/gitcg/';
+
+const PHASE_LABEL: Record<string, string> = {
+  initHands: '起始换牌',
+  initActives: '选择出战角色',
+  roll: '投掷与重投元素骰',
+  action: '行动阶段',
+  end: '回合结束阶段',
+  gameEnd: '对局结束',
+};
+
+export function BattleBoard({
+  room,
+  mySide,
+  gameState,
+  events,
+  catalog,
+  onSubmitPrompt,
+  onSurrender,
+  onLeaveRoom,
+}: {
+  room: RoomSnapshot;
+  mySide: PlayerSide;
+  gameState: PlayerVisibleState;
+  events: GitcgGameEvent[];
+  catalog: CatalogIndex;
+  onSubmitPrompt: (submission: PlayerActionSubmission) => Promise<void>;
+  onSurrender: () => Promise<void>;
+  onLeaveRoom: () => Promise<void>;
+}) {
+  const oppSide: PlayerSide = mySide === 0 ? 1 : 0;
+  const mePlayer = gameState.players[mySide];
+  const oppPlayer = gameState.players[oppSide];
+  const meRoomPlayer = room.players.find((p) => p.side === mySide);
+  const oppRoomPlayer = room.players.find((p) => p.side === oppSide);
+  const prompt = gameState.pendingPrompt;
+  const boardAssets = useMemo(() => resolveBoardAssets(BASE), []);
+
+  const [muted, setMuted] = useState(() => soundEngine.isMuted());
+  const [logOpen, setLogOpen] = useState(false);
+  const [detailTarget, setDetailTarget] = useState<DetailTarget | null>(null);
+  const [selectedMulligan, setSelectedMulligan] = useState<number[]>([]);
+  const [selectedRerollIdx, setSelectedRerollIdx] = useState<number[]>([]);
+  const [manualDiceMode, setManualDiceMode] = useState(false);
+  const [selectedDiceIdx, setSelectedDiceIdx] = useState<number[]>([]);
+  const [targetingCardId, setTargetingCardId] = useState<number | null>(null);
+  const [hoveredAction, setHoveredAction] = useState<LegalActionView | null>(null);
+
+  const { speed, setSpeed, floatingEffects, stageToast } = useEventAnimations(events, mySide);
+
+  useEffect(() => {
+    setSelectedMulligan([]);
+    setSelectedRerollIdx([]);
+    setSelectedDiceIdx([]);
+    setTargetingCardId(null);
+    setHoveredAction(null);
+  }, [prompt?.promptId]);
+
+  const actions = prompt?.method === 'action' ? prompt.actions : [];
+  const validActions = useMemo(() => actions.filter((a) => a.valid), [actions]);
+
+  const myHandCardActions = useMemo(() => {
+    const byCard = new Map<number, { play: LegalActionView[]; tune: LegalActionView | null }>();
+    for (const a of actions) {
+      if (a.kind === 'playCard' && a.cardId) {
+        const entry = byCard.get(a.cardId) ?? { play: [], tune: null };
+        entry.play.push(a);
+        byCard.set(a.cardId, entry);
+      } else if (a.kind === 'elementalTuning' && a.cardId && a.valid) {
+        const entry = byCard.get(a.cardId) ?? { play: [], tune: null };
+        entry.tune = a;
+        byCard.set(a.cardId, entry);
+      }
+    }
+    return byCard;
+  }, [actions]);
+
+  const legalTargetIdSet = useMemo(() => {
+    const ids = new Set<number>();
+    if (!targetingCardId) return ids;
+    for (const a of validActions) {
+      if (a.kind === 'playCard' && a.cardId === targetingCardId) {
+        for (const tid of a.targetIds ?? []) ids.add(tid);
+      }
+    }
+    return ids;
+  }, [targetingCardId, validActions]);
+
+  const submitActionChoice = async (act: LegalActionView) => {
+    const diceList = mePlayer.dice ?? [];
+    const manualDice =
+      manualDiceMode && selectedDiceIdx.length > 0
+        ? selectedDiceIdx.map((i) => diceList[i]).filter((v): v is number => typeof v === 'number')
+        : act.autoSelectedDice;
+    await onSubmitPrompt({
+      method: 'action',
+      chosenActionIndex: act.index,
+      usedDice: manualDice,
+    });
+  };
+
+  const handlePlayHandCard = async (cardId: number) => {
+    const entry = myHandCardActions.get(cardId);
+    const validPlays = (entry?.play ?? []).filter((a) => a.valid);
+    if (validPlays.length === 0) return;
+    if (validPlays.length === 1 && (!validPlays[0]!.targetIds || validPlays[0]!.targetIds.length === 0)) {
+      await submitActionChoice(validPlays[0]!);
+      return;
+    }
+    if (validPlays.length === 1) {
+      await submitActionChoice(validPlays[0]!);
+      return;
+    }
+    setTargetingCardId((cur) => (cur === cardId ? null : cardId));
+  };
+
+  const handleCharacterClick = async (ch: SanitizedCharacterView, side: PlayerSide) => {
+    if (targetingCardId) {
+      const targetAct = validActions.find(
+        (a) => a.kind === 'playCard' && a.cardId === targetingCardId && (a.targetIds?.includes(ch.id) ?? false),
+      );
+      if (targetAct) {
+        setTargetingCardId(null);
+        await submitActionChoice(targetAct);
+        return;
+      }
+    }
+    if (side === mySide && prompt?.method === 'chooseActive' && prompt.candidateIds.includes(ch.id)) {
+      await onSubmitPrompt({ method: 'chooseActive', activeCharacterId: ch.id });
+      return;
+    }
+    if (side === mySide && prompt?.method === 'action' && ch.id !== mePlayer.activeCharacterId) {
+      const switchAct = validActions.find((a) => a.kind === 'switchActive' && a.characterId === ch.id);
+      if (switchAct) {
+        await submitActionChoice(switchAct);
+        return;
+      }
+    }
+    setDetailTarget({ kind: 'character', id: ch.definitionId });
+  };
+
+  const recommendedSet = useMemo(() => {
+    if (!hoveredAction) return new Set<number>();
+    const need = new Map<number, number>();
+    for (const d of hoveredAction.autoSelectedDice) need.set(d, (need.get(d) ?? 0) + 1);
+    const idxs = new Set<number>();
+    (mePlayer.dice ?? []).forEach((d, idx) => {
+      const left = need.get(d) ?? 0;
+      if (left > 0) {
+        need.set(d, left - 1);
+        idxs.add(idx);
+      }
+    });
+    return idxs;
+  }, [hoveredAction, mePlayer.dice]);
+
+  const skillActions = actions.filter((a) => a.kind === 'useSkill');
+  const endAction = actions.find((a) => a.kind === 'declareEnd');
+  const switchActions = actions.filter((a) => a.kind === 'switchActive');
+  const isFinished = gameState.phase === 'gameEnd' || gameState.winner !== null;
+
+  const renderCharacterSlot = (ch: SanitizedCharacterView, player: SanitizedPlayerView, side: PlayerSide) => {
+    const isActive = ch.id === player.activeCharacterId;
+    const isChooseCandidate = side === mySide && prompt?.method === 'chooseActive' && prompt.candidateIds.includes(ch.id);
+    const isLegalTarget = legalTargetIdSet.has(ch.id);
+    const canSwitchTo = side === mySide && !isActive && ch.alive && switchActions.some((a) => a.valid && a.characterId === ch.id);
+    const elMeta = resolveElementAsset(catalog.charMap.get(ch.definitionId)?.element ?? DICE_CODE.OMNI, BASE);
+    const auraEl = ch.aura > 0 ? resolveElementAsset(ch.aura, BASE) : null;
+    const floats = floatingEffects.filter((f) => f.targetId === ch.id);
+
+    return (
+      <div
+        key={ch.id}
+        data-testid={`char-card-p${side}-${ch.definitionId}`}
+        onClick={() => void handleCharacterClick(ch, side)}
+        className={`relative w-36 cursor-pointer select-none rounded-2xl border p-2.5 transition duration-200 sm:w-44 ${
+          !ch.alive
+            ? 'border-white/5 bg-black/55 opacity-45 grayscale'
+            : isLegalTarget || isChooseCandidate
+              ? 'border-amber-300 bg-amber-500/15 ring-2 ring-amber-300 shadow-lg shadow-amber-500/20 -translate-y-1'
+              : isActive
+                ? 'border-[#f6dc9a] bg-gradient-to-b from-[#1a2b3c] to-[#0f1726] shadow-lg shadow-[#f6dc9a]/15 -translate-y-1'
+                : canSwitchTo
+                  ? 'border-sky-400/50 bg-[#111b2c] hover:border-sky-300 hover:-translate-y-0.5'
+                  : 'border-white/15 bg-[#0f1724]/90 hover:border-white/35'
+        }`}
+      >
+        {/* 漂浮伤害/治疗数字 */}
+        {floats.map((fl) => (
+          <div
+            key={fl.key}
+            className={`animate-float-pop pointer-events-none absolute left-1/2 top-1/3 z-20 whitespace-nowrap rounded-full px-2.5 py-0.5 text-sm font-black shadow-lg ${
+              fl.kind === 'heal'
+                ? 'bg-emerald-500 text-white'
+                : fl.kind === 'defeat'
+                  ? 'bg-rose-700 text-amber-200 ring-2 ring-amber-300'
+                  : 'bg-rose-600 text-white'
+            }`}
+          >
+            {fl.text}
+          </div>
+        ))}
+
+        {/* 顶部 HP 与 元素附着 */}
+        <div className="mb-1.5 flex items-center justify-between gap-1">
+          <span className="inline-flex items-center gap-1 rounded-full bg-rose-950/90 px-2 py-0.5 text-xs font-bold text-rose-200 ring-1 ring-rose-400/40">
+            <img src={resolveBuiltinIconUrl('hp', BASE)} alt="HP" className="h-3 w-3" />
+            {ch.hp}/{ch.maxHp}
+          </span>
+          {auraEl && (
+            <span
+              className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-bold ring-1 ring-white/25"
+              style={{ backgroundColor: auraEl.bg, color: auraEl.color }}
+              title={`已附着 ${auraEl.name} 元素`}
+            >
+              <ElementBadge code={ch.aura} size={13} />
+              <span>{auraEl.name}</span>
+            </span>
+          )}
+        </div>
+
+        {/* 角色核心头像区 */}
+        <div
+          className="flex flex-col items-center rounded-xl border border-white/10 py-2"
+          style={{
+            background: `radial-gradient(circle at 50% 35%, ${elMeta.color}33 0%, ${elMeta.bg}66 100%)`,
+          }}
+        >
+          <ElementBadge code={elMeta.code} size={28} />
+          <div className="mt-1 px-1 text-center text-xs font-bold text-white">{ch.name}</div>
+          <div className="mt-1 flex items-center gap-1">
+            {Array.from({ length: ch.maxEnergy }).map((_, i) => (
+              <span
+                key={i}
+                className={`h-2.5 w-2.5 rounded-full border ${
+                  i < ch.energy ? 'border-amber-200 bg-amber-400 shadow shadow-amber-400/60' : 'border-white/25 bg-black/40'
+                }`}
+              />
+            ))}
+          </div>
+        </div>
+
+        {/* 装备与角色状态 */}
+        <div className="mt-1.5 flex flex-wrap gap-1">
+          {ch.equipments.map((eq) => (
+            <button
+              key={eq.id}
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setDetailTarget({ kind: 'actionCard', id: eq.definitionId });
+              }}
+              className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] text-amber-200 hover:bg-amber-500/35"
+            >
+              ⚔ {eq.name}
+            </button>
+          ))}
+          {ch.statuses.map((st) => (
+            <button
+              key={st.id}
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setDetailTarget({ kind: 'derived', id: st.definitionId });
+              }}
+              className="rounded bg-sky-500/20 px-1.5 py-0.5 text-[10px] text-sky-200 hover:bg-sky-500/35"
+            >
+              ◈ {st.name}
+              {Object.values(st.variables).length > 0 ? `(${Object.values(st.variables)[0]})` : ''}
+            </button>
+          ))}
+        </div>
+
+        {isActive && ch.alive && (
+          <div className="mt-1.5 rounded bg-[#f6dc9a]/20 py-0.5 text-center text-[10px] font-bold text-[#f6dc9a]">
+            ★ 当前出战
+          </div>
+        )}
+        {isChooseCandidate && (
+          <div className="mt-1.5 rounded bg-amber-400 py-0.5 text-center text-[10px] font-bold text-[#2b1800]">
+            点击设为出战
+          </div>
+        )}
+        {isLegalTarget && (
+          <div className="mt-1.5 rounded bg-emerald-400 py-0.5 text-center text-[10px] font-bold text-[#052e16]">
+            点击选择目标
+          </div>
+        )}
+        {canSwitchTo && !isChooseCandidate && !isLegalTarget && (
+          <div className="mt-1.5 rounded bg-sky-500/25 py-0.5 text-center text-[10px] text-sky-200">
+            点击切换角色
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  return (
+    <div
+      className="felt-board relative overflow-hidden rounded-3xl border border-[#e2b85c]/25 p-3 shadow-2xl sm:p-4"
+      style={{
+        backgroundImage: `linear-gradient(180deg, rgba(6,16,20,0.68), rgba(6,12,18,0.82)), url(${boardAssets.boardBackgroundUrl})`,
+        backgroundSize: 'cover',
+        backgroundPosition: 'center',
+      }}
+    >
+      {/* 顶部控制 HUD */}
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/10 bg-black/45 px-3 py-2 text-xs backdrop-blur-md">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="rounded-lg bg-[#f6dc9a] px-2.5 py-1 font-bold text-[#2b1800]">
+            第 {Math.max(1, gameState.roundNumber)} 回合
+          </span>
+          <span className="rounded-lg border border-white/15 bg-white/10 px-2.5 py-1 font-semibold">
+            {PHASE_LABEL[gameState.phase] ?? gameState.phase}
+          </span>
+          <span
+            data-testid="turn-indicator"
+            className={`rounded-lg px-2.5 py-1 font-bold ${
+              prompt ? 'bg-emerald-500/25 text-emerald-200 ring-1 ring-emerald-400/40' : 'bg-white/5 text-white/65'
+            }`}
+          >
+            {isFinished ? '对局已结束' : prompt ? '轮到你决策' : '等待对手操作'}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            aria-label="动画播放速度"
+            value={speed}
+            onChange={(e) => setSpeed(e.target.value as typeof speed)}
+            className="rounded-lg border border-white/15 bg-[#101622] px-2 py-1 text-[11px]"
+          >
+            <option value="standard">动画：标准</option>
+            <option value="fast">动画：快速</option>
+            <option value="skip">动画：跳过</option>
+          </select>
+          <button
+            type="button"
+            onClick={() => {
+              const next = !muted;
+              soundEngine.setMuted(next);
+              setMuted(next);
+            }}
+            className="rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 hover:bg-white/15"
+          >
+            {muted ? '🔇 静音中' : '🔊 音效开'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setLogOpen((v) => !v)}
+            className="rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 hover:bg-white/15"
+          >
+            📜 结算日志 ({events.length})
+          </button>
+          {!isFinished && (
+            <button
+              type="button"
+              onClick={() => void onSurrender()}
+              className="rounded-lg border border-rose-400/40 bg-rose-500/15 px-2.5 py-1 text-rose-200 hover:bg-rose-500/25"
+            >
+              认输
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* 对手区：隐藏手牌扇面 + 信息条 */}
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-black/35 px-4 py-2 text-xs">
+        <div className="flex items-center gap-3">
+          <span className="font-bold text-rose-200">对手：{oppRoomPlayer?.nickname ?? `P${oppSide + 1}`}</span>
+          <span className="rounded bg-white/10 px-2 py-0.5">手牌 {oppPlayer.handCount}</span>
+          <span className="rounded bg-white/10 px-2 py-0.5">牌库 {oppPlayer.pileCount}</span>
+          <span className="rounded bg-white/10 px-2 py-0.5">元素骰 {oppPlayer.diceCount}</span>
+          {oppPlayer.declaredEnd && <span className="rounded bg-amber-500/25 px-2 py-0.5 text-amber-200">已宣布结束</span>}
+        </div>
+        <div className="flex items-center -space-x-2">
+          {oppPlayer.hands.map((h) => (
+            <img
+              key={h.kind === 'hidden' ? h.slotIndex : h.id}
+              src={boardAssets.cardBackUrl}
+              alt="对手隐藏手牌"
+              className="h-10 w-7 rounded border border-[#e2b85c]/40 object-cover shadow"
+            />
+          ))}
+        </div>
+      </div>
+
+      {/* 对手战场：支援区 + 角色区 + 召唤区 */}
+      <div className="mb-3 grid gap-3 lg:grid-cols-[180px_1fr_180px]">
+        <div className="rounded-2xl border border-white/10 bg-black/30 p-2.5 text-xs">
+          <div className="mb-1.5 text-[11px] font-bold text-white/55">对手支援区 ({oppPlayer.supports.length}/4)</div>
+          <div className="space-y-1">
+            {oppPlayer.supports.length === 0 && <div className="text-[11px] text-white/30">无支援牌</div>}
+            {oppPlayer.supports.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => setDetailTarget({ kind: 'actionCard', id: s.definitionId })}
+                className="flex w-full items-center justify-between rounded-lg bg-emerald-500/15 px-2 py-1 text-left text-[11px] text-emerald-200 hover:bg-emerald-500/25"
+              >
+                <span className="truncate">{s.name}</span>
+                {Object.values(s.variables)[0] !== undefined && (
+                  <span className="font-mono text-[10px]">{Object.values(s.variables)[0]}</span>
+                )}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-center gap-2.5">
+          {oppPlayer.characters.map((ch) => renderCharacterSlot(ch, oppPlayer, oppSide))}
+        </div>
+
+        <div className="rounded-2xl border border-white/10 bg-black/30 p-2.5 text-xs">
+          <div className="mb-1.5 text-[11px] font-bold text-white/55">对手召唤区 ({oppPlayer.summons.length}/4)</div>
+          <div className="space-y-1">
+            {oppPlayer.summons.length === 0 && oppPlayer.combatStatuses.length === 0 && (
+              <div className="text-[11px] text-white/30">无召唤物或阵营状态</div>
+            )}
+            {oppPlayer.summons.map((sm) => (
+              <button
+                key={sm.id}
+                type="button"
+                onClick={() => setDetailTarget({ kind: 'derived', id: sm.definitionId })}
+                className="flex w-full items-center justify-between rounded-lg bg-teal-500/15 px-2 py-1 text-left text-[11px] text-teal-200"
+              >
+                <span className="truncate">✦ {sm.name}</span>
+                <span className="font-mono text-[10px]">{Object.values(sm.variables)[0] ?? ''}</span>
+              </button>
+            ))}
+            {oppPlayer.combatStatuses.map((cs) => (
+              <button
+                key={cs.id}
+                type="button"
+                onClick={() => setDetailTarget({ kind: 'derived', id: cs.definitionId })}
+                className="flex w-full items-center justify-between rounded-lg bg-amber-500/15 px-2 py-1 text-left text-[11px] text-amber-200"
+              >
+                <span className="truncate">◈ {cs.name}</span>
+                <span className="font-mono text-[10px]">{Object.values(cs.variables)[0] ?? ''}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* 中央提示与反应动画横幅 */}
+      <div className="relative my-2 flex min-h-[54px] items-center justify-center">
+        {stageToast && (
+          <div
+            key={stageToast.key}
+            className={`animate-reaction-banner rounded-2xl border px-5 py-2 text-center shadow-xl backdrop-blur-md ${
+              stageToast.tone === 'reaction'
+                ? 'border-amber-300/60 bg-gradient-to-r from-amber-500/30 via-rose-500/30 to-purple-500/30 text-amber-100'
+                : stageToast.tone === 'victory'
+                  ? 'border-emerald-300/60 bg-emerald-500/30 text-emerald-100'
+                  : 'border-[#f6dc9a]/40 bg-black/70 text-[#f6dc9a]'
+            }`}
+          >
+            <div className="text-sm font-black tracking-wide">{stageToast.title}</div>
+            {stageToast.subtitle && <div className="text-[11px] text-white/85">{stageToast.subtitle}</div>}
+          </div>
+        )}
+        {!stageToast && targetingCardId && (
+          <div className="flex items-center gap-3 rounded-2xl border border-emerald-400/50 bg-emerald-950/80 px-4 py-2 text-xs text-emerald-100">
+            <span>请在上方高亮角色上点击选择卡牌目标</span>
+            <button type="button" onClick={() => setTargetingCardId(null)} className="rounded bg-white/15 px-2 py-0.5 hover:bg-white/25">
+              取消
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* 我方战场：支援区 + 角色区 + 召唤区 */}
+      <div className="mb-3 grid gap-3 lg:grid-cols-[180px_1fr_180px]">
+        <div className="rounded-2xl border border-white/10 bg-black/30 p-2.5 text-xs">
+          <div className="mb-1.5 text-[11px] font-bold text-white/55">我方支援区 ({mePlayer.supports.length}/4)</div>
+          <div className="space-y-1">
+            {mePlayer.supports.length === 0 && <div className="text-[11px] text-white/30">无支援牌</div>}
+            {mePlayer.supports.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => setDetailTarget({ kind: 'actionCard', id: s.definitionId })}
+                className="flex w-full items-center justify-between rounded-lg bg-emerald-500/15 px-2 py-1 text-left text-[11px] text-emerald-200 hover:bg-emerald-500/25"
+              >
+                <span className="truncate">{s.name}</span>
+                {Object.values(s.variables)[0] !== undefined && (
+                  <span className="font-mono text-[10px]">{Object.values(s.variables)[0]}</span>
+                )}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-center gap-2.5">
+          {mePlayer.characters.map((ch) => renderCharacterSlot(ch, mePlayer, mySide))}
+        </div>
+
+        <div className="rounded-2xl border border-white/10 bg-black/30 p-2.5 text-xs">
+          <div className="mb-1.5 text-[11px] font-bold text-white/55">我方召唤与阵营状态</div>
+          <div className="space-y-1">
+            {mePlayer.summons.length === 0 && mePlayer.combatStatuses.length === 0 && (
+              <div className="text-[11px] text-white/30">无召唤物或阵营状态</div>
+            )}
+            {mePlayer.summons.map((sm) => (
+              <button
+                key={sm.id}
+                type="button"
+                onClick={() => setDetailTarget({ kind: 'derived', id: sm.definitionId })}
+                className="flex w-full items-center justify-between rounded-lg bg-teal-500/15 px-2 py-1 text-left text-[11px] text-teal-200"
+              >
+                <span className="truncate">✦ {sm.name}</span>
+                <span className="font-mono text-[10px]">{Object.values(sm.variables)[0] ?? ''}</span>
+              </button>
+            ))}
+            {mePlayer.combatStatuses.map((cs) => (
+              <button
+                key={cs.id}
+                type="button"
+                onClick={() => setDetailTarget({ kind: 'derived', id: cs.definitionId })}
+                className="flex w-full items-center justify-between rounded-lg bg-amber-500/15 px-2 py-1 text-left text-[11px] text-amber-200"
+              >
+                <span className="truncate">◈ {cs.name}</span>
+                <span className="font-mono text-[10px]">{Object.values(cs.variables)[0] ?? ''}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* 特殊交互 Prompt：起始换牌 / 重投骰子 / 挑选卡牌 */}
+      {prompt?.method === 'switchHands' && (
+        <div className="mb-3 rounded-2xl border border-[#f6dc9a]/50 bg-[#121c2a]/95 p-4 shadow-xl">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h4 className="font-bold text-[#f6dc9a]">起始换牌阶段</h4>
+              <p className="text-xs text-white/70">点击勾选你希望放回牌库并重新抽取的手牌，不选则直接确认保留全部起手牌。</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void onSubmitPrompt({ method: 'switchHands', removedHandIds: selectedMulligan })}
+              className="rounded-xl bg-[#f6dc9a] px-4 py-2 text-xs font-bold text-[#2b1800] hover:brightness-110"
+            >
+              确认换牌（已选 {selectedMulligan.length} 张）
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {mePlayer.hands.map((h) => {
+              if (h.kind !== 'visible') return null;
+              const picked = selectedMulligan.includes(h.id);
+              return (
+                <button
+                  key={h.id}
+                  type="button"
+                  onClick={() =>
+                    setSelectedMulligan((prev) => (prev.includes(h.id) ? prev.filter((x) => x !== h.id) : [...prev, h.id]))
+                  }
+                  className={`rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                    picked ? 'border-amber-300 bg-amber-400/20 text-amber-100 ring-1 ring-amber-300' : 'border-white/15 bg-black/35 text-white/85'
+                  }`}
+                >
+                  <div>{h.name}</div>
+                  <div className="mt-1"><CostBadges cost={h.cost} compact /></div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {prompt?.method === 'chooseActive' && (
+        <div className="mb-3 rounded-2xl border border-amber-300/60 bg-amber-950/75 px-4 py-3 text-xs text-amber-100">
+          <span className="font-bold">请选择首发 / 接替出战角色：</span>
+          直接点击上方高亮的角色牌即可确认。
+        </div>
+      )}
+
+      {prompt?.method === 'rerollDice' && (
+        <div className="mb-3 rounded-2xl border border-[#f6dc9a]/50 bg-[#121c2a]/95 p-4 shadow-xl">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h4 className="font-bold text-[#f6dc9a]">元素骰重投阶段</h4>
+              <p className="text-xs text-white/70">点击选择需要重投的骰子（可全部保留不选），然后点击确认重投。</p>
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                void onSubmitPrompt({
+                  method: 'rerollDice',
+                  diceToReroll: selectedRerollIdx.map((i) => prompt.dice[i]!),
+                })
+              }
+              className="rounded-xl bg-[#f6dc9a] px-4 py-2 text-xs font-bold text-[#2b1800] hover:brightness-110"
+            >
+              确认重投（{selectedRerollIdx.length} 颗）
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {prompt.dice.map((d, idx) => {
+              const picked = selectedRerollIdx.includes(idx);
+              return (
+                <button
+                  key={`${d}-${idx}`}
+                  type="button"
+                  onClick={() =>
+                    setSelectedRerollIdx((prev) => (prev.includes(idx) ? prev.filter((x) => x !== idx) : [...prev, idx]))
+                  }
+                  className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold ${
+                    picked ? 'border-amber-300 bg-amber-400/25 ring-2 ring-amber-300' : 'border-white/15 bg-black/35'
+                  }`}
+                >
+                  <DiceBadge code={d} size={22} />
+                  <span>{resolveElementAsset(d).name}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {prompt?.method === 'selectCard' && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-2xl rounded-2xl border border-[#f6dc9a]/50 bg-[#0f1726] p-5 shadow-2xl">
+            <h4 className="mb-1 text-lg font-bold text-[#f6dc9a]">卡牌效果选择（挑选 1 项）</h4>
+            <p className="mb-4 text-xs text-white/65">请从下列候选卡牌或效果中挑选 1 张执行或加入手牌：</p>
+            <div className="grid gap-3 sm:grid-cols-3">
+              {prompt.candidateDefinitionIds.map((defId) => {
+                const ac = catalog.actionCardMap.get(defId);
+                const der = catalog.derivedMap.get(defId);
+                const title = ac?.name ?? der?.name ?? catalog.getName(defId);
+                const desc = ac?.description ?? der?.description ?? '';
+                return (
+                  <button
+                    key={defId}
+                    type="button"
+                    onClick={() => void onSubmitPrompt({ method: 'selectCard', selectedDefinitionId: defId })}
+                    className="flex flex-col justify-between rounded-2xl border border-white/15 bg-black/35 p-3 text-left transition hover:border-[#f6dc9a] hover:bg-white/[0.08]"
+                  >
+                    <div>
+                      {ac && <ActionCardArtworkTile card={ac} size="sm" />}
+                      <div className="mt-2 font-bold text-[#f6dc9a]">{title}</div>
+                      <p className="mt-1 text-xs leading-relaxed text-white/80">{desc}</p>
+                    </div>
+                    <div className="mt-3 rounded-lg bg-[#f6dc9a]/20 py-1 text-center text-xs font-bold text-[#f6dc9a]">
+                      选择此项
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 底部操作区：我方手牌 + 技能栏 + 元素骰盘 */}
+      <div className="grid gap-3 lg:grid-cols-[1fr_270px]">
+        <div className="space-y-3 rounded-2xl border border-white/10 bg-black/40 p-3">
+          {/* 技能与结束回合栏 */}
+          <div className="flex flex-wrap items-center gap-2 border-b border-white/10 pb-3">
+            {skillActions.map((act) => {
+              const dmgPrev = act.preview?.find((p) => p.type === 'damage');
+              const rxText = dmgPrev?.reactionType ? REACTION_NAMES[dmgPrev.reactionType]?.name : undefined;
+              return (
+                <button
+                  key={act.index}
+                  type="button"
+                  disabled={!act.valid}
+                  onMouseEnter={() => setHoveredAction(act)}
+                  onMouseLeave={() => setHoveredAction(null)}
+                  onClick={() => void submitActionChoice(act)}
+                  title={act.valid ? '点击发动技能' : act.validityReason ?? '暂不可用'}
+                  className={`flex flex-col items-start rounded-xl border px-3 py-2 text-left text-xs transition ${
+                    act.valid
+                      ? 'border-[#f6dc9a]/50 bg-[#192838] hover:border-[#f6dc9a] hover:bg-[#22354a]'
+                      : 'cursor-not-allowed border-white/10 bg-black/30 text-white/40'
+                  }`}
+                >
+                  <div className="flex items-center gap-2 font-bold text-white">
+                    <span>{catalog.skillName(act.skillDefinitionId ?? 0)}</span>
+                    {dmgPrev?.damage ? (
+                      <span className="rounded bg-rose-500/25 px-1.5 py-0.5 text-[10px] text-rose-200">
+                        ⚔ {dmgPrev.damage}
+                        {rxText ? ` · ${rxText}` : ''}
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className="mt-1 flex items-center gap-2">
+                    <CostBadges cost={act.requiredCost} compact />
+                    {!act.valid && act.validityReason && (
+                      <span className="text-[10px] text-rose-300/80">{act.validityReason}</span>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+
+            {endAction && (
+              <button
+                type="button"
+                disabled={!endAction.valid}
+                onClick={() => void submitActionChoice(endAction)}
+                className="ml-auto rounded-xl border border-rose-400/50 bg-rose-500/20 px-4 py-2 text-xs font-bold text-rose-100 hover:bg-rose-500/35 disabled:opacity-35"
+              >
+                宣布回合结束
+              </button>
+            )}
+          </div>
+
+          {/* 我方手牌扇面 */}
+          <div>
+            <div className="mb-1.5 flex items-center justify-between text-xs text-white/65">
+              <span>我方：{meRoomPlayer?.nickname ?? `P${mySide + 1}`} · 手牌 {mePlayer.handCount} · 牌库 {mePlayer.pileCount}</span>
+              {mePlayer.declaredEnd && <span className="text-amber-300">你已宣布本回合结束</span>}
+            </div>
+            <div className="flex gap-2 overflow-x-auto pb-1 pt-2">
+              {mePlayer.hands.map((h) => {
+                if (h.kind !== 'visible') return null;
+                const ac = catalog.actionCardMap.get(h.definitionId);
+                const actInfo = myHandCardActions.get(h.id);
+                const validPlays = (actInfo?.play ?? []).filter((a) => a.valid);
+                const firstInvalid = actInfo?.play.find((a) => !a.valid);
+                const canPlay = validPlays.length > 0;
+                const tuneAct = actInfo?.tune ?? null;
+                return (
+                  <div
+                    key={h.id}
+                    data-testid={`hand-card-${h.id}`}
+                    onMouseEnter={() => {
+                      if (validPlays[0]) setHoveredAction(validPlays[0]!);
+                    }}
+                    onMouseLeave={() => setHoveredAction(null)}
+                    className={`group flex w-36 shrink-0 flex-col justify-between rounded-2xl border p-2 transition duration-200 hover:-translate-y-1.5 hover:scale-[1.03] ${
+                      targetingCardId === h.id
+                        ? 'border-emerald-400 bg-emerald-500/15 ring-2 ring-emerald-400'
+                        : canPlay
+                          ? 'border-[#f6dc9a]/45 bg-[#152232]'
+                          : 'border-white/10 bg-black/40 opacity-80'
+                    }`}
+                  >
+                    <div>
+                      {ac ? (
+                        <ActionCardArtworkTile card={ac} size="sm" />
+                      ) : (
+                        <div className="flex h-16 items-center justify-center rounded-lg bg-white/5 text-xs">{h.name}</div>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setDetailTarget({ kind: 'actionCard', id: h.definitionId })}
+                        className="mt-1.5 block w-full truncate text-left text-xs font-bold text-white hover:text-[#f6dc9a]"
+                      >
+                        {h.name}
+                      </button>
+                      {firstInvalid && !canPlay && (
+                        <div className="truncate text-[10px] text-rose-300/75">{firstInvalid.validityReason}</div>
+                      )}
+                    </div>
+                    <div className="mt-1.5 flex gap-1">
+                      <button
+                        type="button"
+                        disabled={!canPlay}
+                        onClick={() => void handlePlayHandCard(h.id)}
+                        className="flex-1 rounded-lg bg-[#f6dc9a]/25 py-1 text-[11px] font-bold text-[#f6dc9a] hover:bg-[#f6dc9a]/40 disabled:cursor-not-allowed disabled:opacity-30"
+                      >
+                        打出
+                      </button>
+                      {tuneAct && (
+                        <button
+                          type="button"
+                          onClick={() => void submitActionChoice(tuneAct)}
+                          title="弃置此牌将 1 颗异色骰调和为出战角色元素骰"
+                          className="rounded-lg bg-sky-500/25 px-2 py-1 text-[11px] font-bold text-sky-200 hover:bg-sky-500/40"
+                        >
+                          调和
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        {/* 右侧元素骰托盘 */}
+        <div className="flex flex-col justify-between rounded-2xl border border-white/10 bg-black/40 p-3 text-xs">
+          <div>
+            <div className="mb-2 flex items-center justify-between">
+              <span className="font-bold text-[#f6dc9a]">元素骰（{mePlayer.dice?.length ?? 0} 颗）</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setManualDiceMode((v) => !v);
+                  setSelectedDiceIdx([]);
+                }}
+                className={`rounded-md px-2 py-0.5 text-[10px] font-semibold ${
+                  manualDiceMode ? 'bg-amber-400 text-[#2b1800]' : 'bg-white/10 text-white/75 hover:bg-white/20'
+                }`}
+              >
+                {manualDiceMode ? '手动选骰：开' : '自动选骰'}
+              </button>
+            </div>
+            <div className="grid grid-cols-4 gap-1.5">
+              {(mePlayer.dice ?? []).map((d, idx) => {
+                const picked = selectedDiceIdx.includes(idx);
+                const recommended = recommendedSet.has(idx);
+                return (
+                  <button
+                    key={`${d}-${idx}`}
+                    type="button"
+                    disabled={!manualDiceMode}
+                    onClick={() =>
+                      setSelectedDiceIdx((prev) => (prev.includes(idx) ? prev.filter((x) => x !== idx) : [...prev, idx]))
+                    }
+                    title={resolveElementAsset(d).name}
+                    className={`flex flex-col items-center rounded-xl border p-1.5 transition ${
+                      picked
+                        ? 'border-amber-300 bg-amber-400/25 ring-2 ring-amber-300'
+                        : recommended
+                          ? 'border-emerald-300 bg-emerald-400/20 ring-1 ring-emerald-300'
+                          : 'border-white/10 bg-black/35'
+                    }`}
+                  >
+                    <DiceBadge code={d} size={26} />
+                    <span className="mt-0.5 text-[10px] text-white/75">{resolveElementAsset(d).name}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <p className="mt-3 text-[10px] leading-snug text-white/50">
+            提示：悬停技能/手牌可预览自动推荐消耗的骰子；开启「手动选骰」后可点击具体骰子自定义支付。
+          </p>
+        </div>
+      </div>
+
+      {/* 结构化结算日志抽屉 */}
+      {logOpen && (
+        <div className="mt-3 max-h-56 overflow-y-auto rounded-2xl border border-white/15 bg-black/75 p-3 text-xs">
+          <div className="mb-2 flex items-center justify-between font-bold text-[#f6dc9a]">
+            <span>服务端权威结算日志</span>
+            <button type="button" onClick={() => setLogOpen(false)} className="text-white/60 hover:text-white">
+              收起
+            </button>
+          </div>
+          <div className="space-y-1 font-mono text-[11px]">
+            {events.slice(-40).reverse().map((ev) => (
+              <div key={ev.seq} className="text-white/80">
+                <span className="text-white/40">[#{ev.seq}]</span> {ev.summary}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* 胜负终局弹窗 */}
+      {isFinished && (
+        <div
+          data-testid="match-result-modal"
+          className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+        >
+          <div className="w-full max-w-md rounded-3xl border border-[#f6dc9a]/50 bg-[#0e1624] p-6 text-center shadow-2xl">
+            <div className="text-3xl font-black text-[#f6dc9a]">
+              {gameState.winner === mySide ? '🏆 胜利！' : gameState.winner === null ? '🤝 平局' : '对局结束'}
+            </div>
+            <p className="mt-2 text-sm text-white/75">
+              {gameState.winner === mySide
+                ? '恭喜你在七圣召唤决斗中击败了对手！'
+                : gameState.winner === oppSide
+                  ? `${oppRoomPlayer?.nickname ?? '对手'} 赢得了本局胜利。`
+                  : '双方打成平手。'}
+            </p>
+            <div className="mt-5 grid grid-cols-2 gap-3 text-xs">
+              <button
+                type="button"
+                onClick={() => void onLeaveRoom()}
+                className="rounded-xl border border-white/20 bg-white/10 py-2.5 font-bold hover:bg-white/20"
+              >
+                返回对局大厅
+              </button>
+              <a
+                href="/"
+                className="rounded-xl bg-gradient-to-b from-[#f6dc9a] to-[#c8913a] py-2.5 font-bold text-[#2b1800] hover:brightness-110"
+              >
+                返回 Polaris 游乐场
+              </a>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <CardDetailModal
+        target={detailTarget}
+        catalog={catalog}
+        onSelectTarget={setDetailTarget}
+        onClose={() => setDetailTarget(null)}
+      />
+    </div>
+  );
+}

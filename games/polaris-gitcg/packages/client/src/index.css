@@ -19,3 +19,49 @@ body {
     radial-gradient(ellipse at 50% 45%, rgba(34, 128, 96, 0.25) 0%, transparent 65%),
     linear-gradient(160deg, #0d2b24 0%, #091d19 65%, #071216 100%);
 }
+
+@keyframes floatDamageUp {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 6px) scale(0.8);
+  }
+  18% {
+    opacity: 1;
+    transform: translate(-50%, -6px) scale(1.12);
+  }
+  80% {
+    opacity: 1;
+    transform: translate(-50%, -22px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -32px) scale(0.95);
+  }
+}
+
+@keyframes reactionBannerIn {
+  0% {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.92);
+  }
+  20% {
+    opacity: 1;
+    transform: translateY(0) scale(1.03);
+  }
+  85% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.97);
+  }
+}
+
+.animate-float-pop {
+  animation: floatDamageUp 1.15s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-reaction-banner {
+  animation: reactionBannerIn 1.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
