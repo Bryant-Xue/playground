@@ -12,75 +12,74 @@
   - 主游戏大厅（`lobby/`）与平台内其余 MIT 游戏模块（`games/bluff-cards/`、`games/polaris-tables/`、`games/polaris-splendor/`）保持原有架构与 MIT 许可不变，未修改 `lobby/server.mjs` 或已有游戏逻辑，也不直接导入 `@gi-tcg/*` 或 `polaris-gitcg` 内部代码。
   - 平台集成仅通过 `lobby/games.json` 注册健康检查（`GET /healthz`）、房间查询（`GET /api/room/:code`）、`/gitcg/*` URL 跳转、封面图 `lobby/public/covers/gitcg.svg` 及 `lobby/deploy/Caddyfile` 反向代理完成。
 
-### 2. 锁定版本与卡牌数据基线（v7.1.0）
+---
 
-通过 `npm run audit:cards` 对 `@gi-tcg/data@0.21.0`（v7.1.0）完成静态数据库与标准对战可用性校验：
+## 阶段四：全量卡牌审计、资源系统、构筑器、正式对局与 Alpha 端到端验证
 
-- 可执行角色牌：`155` 张（标准可获取角色牌 `147` 张，无重复 ID，无缺失中文名）
-- 可执行行动牌：`597` 张（事件牌 `195` + 装备牌 `281` + 支援牌 `121`；标准可获取行动牌 `482` 张，无缺失中文名）
-- 衍生实体：`566` 个
-- 实体总计：`1163` 个（无重复 ID）
-- 内置预设牌组（3 套）：`melt-starter`、`superconduct-starter`、`bloom-starter`，均通过标准规则与 v7.1.0 合法性校验。
+### 1. 全量卡牌数据审计（零重复归类）
 
-### 3. Node 22 兼容性构建方案
+- 角色牌总计 `155` 张：**147** 张标准可获取（`shareId !== null`）+ **8** 张不可直接编入标准牌组的形态/BOSS 角色（`#1212 芙宁娜` 局内始基力切换形态、`#6301 焚尽的炽炎魔女`、`#6601–6604 若陀龙王` 四元素形态、`#6605 丝柯克`、`#6606 杜林`）。
+- 行动牌总计 `597` 张（`195` 事件 + `281` 装备 + `121` 支援）：**482** 张标准可获取（`125` 事件 + `269` 装备 + `88` 支援）+ **115** 张局内不可直接构筑衍生行动牌（`70` 事件 + `12` 装备 + `33` 支援）。
+- 非行动牌衍生实体总计 `566` 个：`260` 角色状态 + `199` 阵营状态 + `107` 召唤物；全部实体共 `1163` 个，角色与实体 ID 零交集，无任何重复 ID。
+- 官方 `share_id.json` 覆盖全部 `629` 张标准卡牌（`147 + 482`），中文本地化及 `149` 条官方关键词 `100%` 覆盖。详表与六维度覆盖率划分见 [CARD_AUDIT_REPORT.md](./CARD_AUDIT_REPORT.md)。
 
-上游 `@gi-tcg/core@0.21.0` 使用了 Explicit Resource Management（`using` 语法），当前宿主环境 Node `v22.23.5` 尚未原生支持该语法。通过：
+### 2. 第三阶段遗留复核与安全加固
 
-- `scripts/build-vendor.mjs`：使用 `esbuild --target=node22` 将 `@gi-tcg/core` / `@gi-tcg/data` / `@gi-tcg/assets-manager` / `better-dice-engine` 降级打包至 `packages/server/vendor/vendor-gitcg.mjs`（Vitest 测试与服务端开发态/构建态共用同一降级入口 `packages/server/src/vendor.ts`）。
-- `scripts/build-server.mjs`：使用 `esbuild --target=node22` 生成生产可独立运行的单文件 `packages/server/dist/index.js`。
+- **随机种子安全性升级（`packages/server/src/rng.ts`）**：联机对局主种子升级为 `node:crypto` 生成的 256-bit CSPRNG 十六进制串（`generateMatchSeedHex()`）；初始洗牌采用 SHA-256 CTR + 拒绝采样的无偏确定性 Fisher-Yates 算法，规避上游 `Math.random()`；通过 `deriveEngineSeed()` 安全派生 `[1, 2147483646]` 避开上游 `minstd` 0 不动点。
+- **手动选骰与客户端输入防崩溃拦截（`packages/server/src/engineAdapter.ts`）**：新增 `satisfiesRequiredCost()` 及元素调和骰子规则校验，拦截无效/数量不足的手动骰子或将万能/同元素骰用于调和，防止异常输入触发核心引擎内部 `GiTcgIoError`。
+- **令牌比对与房间自动回收（`packages/server/src/index.ts` & `config.ts`）**：`sessionToken` SHA-256 哈希采用 `crypto.timingSafeEqual` 校验；`gcIntervalMs` 支持配置并在测试中实测验证空闲房间超时自动 GC 与资源释放。
+- **隐藏信息全链路隔离**：扩展覆盖 `getVisibleState`、`eventsFor`、`getLegalActions`、HTTP `/api/room/:code`、Socket.IO `game:state` 及 `room:reconnect`。
 
-### 4. 关键安全与稳定性设计
+### 3. 本地自托管美术资源与离线音效系统
 
-- **严格白名单隐藏信息隔离（`packages/server/src/sanitizer.ts`）**：
-  - 针对上游 `exposeEntity` 在暗牌上可能残留 `hasUsagePerRound` / `equipment` 字段的问题，不采用“黑名单删字段”，而是按患者视角进行严格白名单序列化：对手手牌仅返回 `{ kind: 'hidden', slotIndex }`、双方牌库仅返回 `pileCount`、对手未公开骰子返回 `dice: null` 与 `diceCount`。
-  - 所有事件日志（`mutation`）与待决策提示（`pendingPrompt`）同样经过视角白名单裁剪。
-- **确定性随机数与服务端权威种子（`packages/server/src/rng.ts` & `engineAdapter.ts`）**：
-  - 联机对局使用 `crypto.randomBytes(4)` 生成服务端安全初始种子。
-  - 针对上游 `initPlayerState` 默认使用 `Math.random()` 洗牌的问题，在服务端通过基于种子的 `deterministicShuffle` 完成洗牌并传入 `noShuffle: true` 与 `randomSeed`。
-- **并发、防重放与生命周期安全（`packages/server/src/engineAdapter.ts` & `index.ts`）**：
-  - 所有请求校验 `promptId`、`stateVersion` 与操作合法性；非法行动与过期提示直接拒绝且不改变状态；相同 `requestId` 幂等返回当前版本状态。
-  - 修复了 `notifyAll()` 迭代期间 waiter 重注册被 `.clear()` 清除的问题、Socket.IO 无 payload 事件（`room:start`、`game:surrender`）在 `guarded()` 中误将 ack 当作 payload 的问题、`httpServer.closeAllConnections?.()` 优雅关停问题，以及投降（`surrender`）后暴露 `phase: 'gameEnd'` 与 `winner` 及 `onIoError` 过滤正常终止信号的问题。
+- 生成并自托管 37 个 Polaris 原创矢量 SVG 文件（`packages/client/public/assets/`：桌面背景、卡背、9 元素图标、8 八面元素骰、6 武器图标、12 通用徽章图标），配合 `soundEngine.ts` Web Audio 离线程序合成 15 类音效。
+- 不捆绑未获授权的米哈游官方图像，同时在 `packages/shared/src/assets.ts` 与 `packages/client/src/assets/assetLoader.ts` 中实现按稳定 ID 的本地目录热导入、懒加载缓存、损坏链接自动回退及 13 类覆盖率统计（详见 [ASSETS_LICENSE.md](./ASSETS_LICENSE.md)）。
 
-### 5. 美术与音频素材架构
+### 4. 卡牌图鉴、可视化构筑器、官方分享码与正式牌桌 UI
 
-当前阶段客户端采用自制 SVG 卡面组件（`packages/client/src/components/CardPlaceholder.tsx`）、元素图标与桌面 UI 完成可交互对局验证；通过 `@gitcg/shared` 中的 `assets.ts` 建立稳定 ID 映射表，支持后续阶段在不改动规则引擎的前提下批量替换为正式立绘、卡面、卡背与音效素材。
+- **官方分享码编解码（`packages/server/src/shareCode.ts`）**：完整复现原神七圣召唤 `v7.1.0` 官方 51 字节 Base64 + 掩码字节 + 交织 12-bit 打包 + 屏蔽词避让算法，并与服务端 `validateDeck` 绑定校验。
+- **前端核心视图**：
+  - `CardEncyclopedia.tsx`：标准 147 角色 / 482 行动牌 / 衍生实体浏览、中英文搜索、元素/费用/武器/阵营/子标签筛选、分页懒加载与共享 `CardDetailModal`（含技能数值、关联召唤物/状态/天赋及关键词释义）。
+  - `DeckBuilder.tsx`：新建/编辑/复制/重命名/删除、`localStorage` 持久化、预设导入、实时拷贝上限/秘传/祝圣/天赋/共鸣检查 + 服务端确认 + 官方分享码导入导出。
+  - `BattleBoard.tsx`：正式双人对战牌桌（双方角色/血量/充能/附着/装备/状态、支援区、召唤区、敌方卡背隐藏手牌、8 骰托盘及推荐骰/手动选骰、手牌悬停放大/目标选择指引/元素调和、技能伤害与元素反应预览、服务端事件驱动的漂浮伤治数字与反应横幅、动画速度 `标准/快速/跳过`、音效开关、结算日志抽屉、全 5 种 RPC 提示处理、认输与胜负弹窗）。
+- **E2E 真实缺陷修复记录**：在 Playwright 联机对局实测中发现客户端 `REACTION_NAMES` 映射使用了 `1..11` 而非上游 `PbReactionType` 实际枚举值（`101..117` 及 `3001..3003`），导致技能预览标签与反应横幅未命中，且连续级联事件超过 8 条会触发静默剪裁；已立即修正枚举映射并将断线批量阈值提升至 `25`。
 
 ---
 
-## 阶段三验证结果记录
+## 阶段四验证结果记录
 
-### `games/polaris-gitcg` 全量验证
-
-- `npm run build`：通过（`build:vendor`、`@gitcg/shared`、`@gitcg/server` 生成 `dist/index.js`、`@gitcg/client` Vite 构建耗时 477ms）
-- `npm run typecheck`：通过（`@gitcg/client`、`@gitcg/server`、`@gitcg/shared` 零报错）
-- `npm run audit:cards`：通过（155 角色、597 行动牌、566 衍生实体、1163 总实体、3 套预设牌组全通过）
-- `npm test`（Vitest 全量测试）：**5 个测试文件、22 条用例全部通过（0 失败）**
-  - `packages/server/test/deckAndCatalog.test.ts`（3 条）：目录完整性、牌组规则校验、非法牌组拦截
-  - `packages/server/test/reactions.test.ts`（12 条）：覆盖全部 11 种基础元素反应（蒸发、融化、超载、感电、超导、冻结、扩散、结晶、燃烧、绽放、原激化）及召唤物奥兹/冰莲护盾减伤回合结束叠加结算
-  - `packages/server/test/engineAdapter.test.ts`（5 条）：双人完整打到胜负终局、确定性回放一致性、非法/过期/重复请求防重放、多对局并发隔离、`destroy()` 资源回收
-  - `packages/server/test/hiddenInfo.test.ts`（1 条）：公开状态一致但隐藏手牌/牌库/骰子不同的双对局白名单零泄漏验证
-  - `packages/server/test/server.test.ts`（1 条）：HTTP 健康检查、建房/加房/准备/开局、`requestId` 幂等、过期 `promptId` 拒绝、断线重连恢复与投降胜负广播
-
-### 现有平台回归与冒烟验证
-
-- `games/polaris-tables`：
-  - `npm run build`：通过
-  - `npm run test:unit`：3 个文件、53 条用例全部通过
-  - `npm run test:integration`：2 个文件、16 条用例全部通过
-- 生产构建冒烟测试（干净启动与退出 `SIGTERM`）：
-  - `packages/server/dist/index.js`（`PORT=14305 PATH_PREFIX=/gitcg`）：`GET /healthz` 返回 `200`（`{ ok: true, game: 'gitcg', version: 'v7.1.0' }`）；`GET /gitcg/` 返回 `200` 且包含 `七圣召唤`
-  - `lobby/server.mjs`（`PORT=14310`）：`GET /lobby-api/healthz` 返回 `200`；`GET /lobby-api/games` 返回 `200` 且 `games` 列表中包含 `'gitcg'`
+- **构建、类型校验与数据审计（`games/polaris-gitcg`）**：
+  - `npm run build` / `npm run typecheck` / `npm run audit:cards` 全部通过（0 错误；3 套内置牌组通过合法性校验与官方分享码双向编解码验证）。
+- **Vitest 自动化测试（`npm test`）**：**11 个测试文件、37 条用例全部通过（0 失败）**
+  - 第三阶段保留（5 文件 / 22 条）：`deckAndCatalog.test.ts` (3)、`reactions.test.ts` (12)、`engineAdapter.test.ts` (5)、`hiddenInfo.test.ts` (1)、`server.test.ts` (1)
+  - 第四阶段新增（6 文件 / 15 条）：
+    - `cardAudit.test.ts` (3)：全量数据无重复核验、`toPublicCatalog` 完整性、七元素 14 名代表角色与多类行动牌抽样开局
+    - `shareCode.test.ts` (2)：内置预设与含天赋/祝圣/秘传自定义牌组官方分享码编解码双向验证及篡改拦截
+    - `deckBuilder.test.ts` (2)：10+ 项构筑非法条件拦截 + HTTP `/api/catalog`、`/api/deck/*` 与自定义牌组建房验证
+    - `assets.test.ts` (2)：稳定 ID 资源映射、损坏自动回退、自定义导入合并与 13 类覆盖率统计
+    - `specialInteractions.test.ts` (3)：手动选骰与非法骰子拦截、`selectCard` 挑选交互（千织 E 技能 + 秘传「沙中遗事」）、定向食物目标选择与秘传整局限 1 次验证
+    - `securityAndHiddenInfo.test.ts` (3)：256-bit 种子与 SHA-256 洗牌、全链路隐藏信息隔离、错误 token 拒绝、事件 `seq` 单调性、5 房间并发及空闲超时 GC 回收
+- **Playwright 真实浏览器端到端测试（`npm run test:e2e`）**：**通过（12.9s，外部互联网请求数 = `0`）**
+  - 通过本地 Node HTTP + WebSocket `upgrade` 反向代理（复刻 `lobby/deploy/Caddyfile` 路由）串联 Polaris 大厅与七圣召唤服务；
+  - 两个独立 Chromium 上下文完成全套 Alpha 玩家动线并采集 8 张实机截图（`docs/screenshots/01_polaris_lobby.png` – `08_match_result.png`），含元素反应 `元素反应 · 融化` 实时动画结算、玩家二页面刷新自动断线重连恢复及终局胜负返回大厅。
+- **已有平台回归验证（`games/polaris-tables`）**：
+  - `npm run build` 通过；`npm run test:unit`（3 文件 / 53 用例）通过；`npm run test:integration`（2 文件 / 16 用例）通过。
 
 ---
 
-## 阶段三已知限制与阶段四计划
+## 已知缺陷、尚未完成事项与阶段五建议
 
-### 已知限制
-1. 视觉美术与音频目前为 SVG 占位与基础提示，尚未接入高完成度角色立绘、牌面纹理、出牌动画特效与 Web Audio 合成音效。
-2. 客户端牌组选择目前支持内置 3 套预设牌组快速开局；完整的交互式 3 角色 + 30 行动牌组牌器及分享码导入/导出界面尚未构建。
-3. 未执行实际服务器生产部署，需待朋友团队共同审核与后续视觉完善后再配置 systemd/Caddy 上线。
+### 已知缺陷
+1. 本机测试环境未安装 `caddy` 二进制，因此 Caddy 反向代理行为在端到端测试中通过等价的本地 Node HTTP + WebSocket `upgrade` 反向代理验证，`lobby/deploy/Caddyfile` 真实 `caddy` 进程验证需在目标服务器执行。
+2. 8 张默认占位封面以外，147 张角色原画与 482 张行动牌插画未自带商用版权图片，需要用户通过「素材资源 -> 导入本地素材文件夹」自行加载本地合规图片包，或继续使用分层原创矢量占位 UI。
+3. Playwright 当前覆盖 1366×860 桌面端完整双人对局与基础反应链路；部分窄屏（如 360px 手机端）牌桌折叠交互与极复杂单卡连携尚未做全量浏览器覆盖。
 
-### 阶段四计划
-1. 完善视觉表现：基于 `@gitcg/shared` 的 `assets.ts` 批量接入高完成度牌面美术、元素反应动画特效、召唤区/支援区动态反馈与音效系统。
-2. 补齐自定义牌组构筑器（选角色 + 选行动牌 + 原版牌组分享码编解码 + 本地持久化）。
-3. 补充更多特定卡牌交互与边界场景测试（秘传牌每局一次、武器/圣遗物触发优先级、特定召唤物上限与覆盖顺序等），并完成联机桌面端与移动端响应式交互打磨。
+### 尚未完成事项
+- 未对全量 629 张标准卡牌编写逐卡独立行为单测（目前为全量目录校验 + 全 11 种基础元素反应 + 特殊交互与 7 元素抽样开局）。
+- 未做账号云端牌组同步（当前保存在浏览器 `localStorage` 并经服务端 `validateDeck` 二次验证）。
+- 未合并 `main` 分支或部署至生产服务器。
+
+### 阶段五建议
+1. **视觉与动效精修**：接入更多专属召唤物/状态 SVG 纹章、手牌出牌飞入动画、骰子 3D/物理翻滚反馈，并支持窄屏移动端专属牌桌折叠布局。
+2. **玩家体验增强**：增加牌组导入分享码历史记录、对局回放播放器（基于服务端 `MatchReplayRecord`）、房间观战席位及内置 AI 练习对手（直接复用无头 `GitcgMatchSession`）。
+3. **长尾卡牌专项验证**：围绕热门流派（如妮露绽放、流浪者扩散、高频率元素转换、双场地/特技卡）补充专项回归用例并准备团队试玩部署。
