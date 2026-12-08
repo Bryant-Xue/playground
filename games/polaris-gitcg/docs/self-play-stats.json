@@ -1,0 +1,29 @@
+{
+  "generatedAt": "2026-12-08T13:19:54.246Z",
+  "gameVersion": "v7.1.0",
+  "workers": 6,
+  "totalGames": 1050,
+  "winner0": 517,
+  "winner1": 530,
+  "decidedGames": 1047,
+  "draws": 3,
+  "timeouts": 0,
+  "errors": 0,
+  "sampleErrors": [],
+  "totalElapsedMs": 163299.7,
+  "gamesPerSec": 6.43,
+  "avgRounds": 9.02,
+  "avgSteps": 142.57,
+  "avgDurationMs": 893.19,
+  "p95DurationMs": 1326.46,
+  "totalReactionsTriggered": 2316,
+  "totalSelectCardPrompts": 2109,
+  "totalForcedSwitches": 3346,
+  "standardPoolCoverage": {
+    "standardCharsTotal": 147,
+    "fieldedCharsDistinct": 147,
+    "standardActionCardsTotal": 482,
+    "deckIncludedActionDistinct": 470,
+    "runtimePlayedActionDistinct": 445
+  }
+}

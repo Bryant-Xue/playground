@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="g-dendro" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#86efac" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#14532d" stop-opacity="0.98"/>
+    </linearGradient>
+  </defs>
+  <polygon points="32,4 52,12 60,32 52,52 32,60 12,52 4,32 12,12" fill="url(#g-dendro)" stroke="#86efac" stroke-width="2.8"/>
+  <polygon points="32,12 46,18 52,32 46,46 32,52 18,46 12,32 18,18" fill="none" stroke="#86efac" stroke-opacity="0.35" stroke-width="1.4"/>
+  <g style="color:#86efac" transform="translate(11 11) scale(0.65)"><path d="M32 52V24M32 46c-12 0-19-9-18-23 11 0 18 7 18 17M32 41c12 0 19-9 18-23-11 0-18 7-18 17" fill="currentColor" opacity="0.24" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></g>
+</svg>

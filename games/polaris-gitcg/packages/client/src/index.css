@@ -1,0 +1,139 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background:
+    radial-gradient(circle at 50% 0%, rgba(29, 107, 82, 0.35) 0%, #0b161b 45%, #0b0c14 100%);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Noto Sans SC', sans-serif;
+}
+
+.felt-board {
+  background:
+    radial-gradient(ellipse at 50% 45%, rgba(34, 128, 96, 0.25) 0%, transparent 65%),
+    linear-gradient(160deg, #0d2b24 0%, #091d19 65%, #071216 100%);
+}
+
+@keyframes floatDamageUp {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 6px) scale(0.8);
+  }
+  18% {
+    opacity: 1;
+    transform: translate(-50%, -6px) scale(1.12);
+  }
+  80% {
+    opacity: 1;
+    transform: translate(-50%, -22px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -32px) scale(0.95);
+  }
+}
+
+@keyframes reactionBannerIn {
+  0% {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.92);
+  }
+  20% {
+    opacity: 1;
+    transform: translateY(0) scale(1.03);
+  }
+  85% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.97);
+  }
+}
+
+.animate-float-pop {
+  animation: floatDamageUp 1.15s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-reaction-banner {
+  animation: reactionBannerIn 1.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes attackSweep {
+  0% {
+    stroke-dashoffset: 260;
+    opacity: 0.25;
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+
+@keyframes rxRingBurst {
+  0% {
+    transform: scale(0.7);
+    opacity: 0;
+  }
+  25% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+  85% {
+    transform: scale(1);
+    opacity: 0.95;
+  }
+  100% {
+    transform: scale(1.1);
+    opacity: 0;
+  }
+}
+
+@keyframes shieldShimmer {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 18px 3px rgba(251, 191, 36, 0.45);
+  }
+}
+
+.animate-attack-sweep {
+  stroke-dasharray: 260;
+  animation: attackSweep 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-rx-burst {
+  animation: rxRingBurst 1.3s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-shield-shimmer {
+  animation: shieldShimmer 2.2s ease-in-out infinite;
+}
+
+.gitcg-reduced-motion *,
+.gitcg-reduced-motion *::before,
+.gitcg-reduced-motion *::after {
+  animation-duration: 0.22s !important;
+  transition-duration: 0.12s !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-attack-sweep,
+  .animate-rx-burst,
+  .animate-shield-shimmer,
+  .animate-float-pop,
+  .animate-reaction-banner {
+    animation-duration: 0.25s !important;
+  }
+}

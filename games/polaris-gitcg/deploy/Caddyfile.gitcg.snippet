@@ -1,0 +1,10 @@
+	# ------------------------------------------------ 七圣召唤（/gitcg/）
+	redir /gitcg /gitcg/ 308
+	handle_path /gitcg/* {
+		reverse_proxy 127.0.0.1:3005 {
+			transport http {
+				read_timeout 1h
+				write_timeout 1h
+			}
+		}
+	}

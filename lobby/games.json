@@ -178,6 +178,31 @@
         "url": "/uno/room/{code}"
       },
       "maintenance": false
+    },
+    {
+      "id": "gitcg",
+      "name": "七圣召唤",
+      "subtitle": "Genius Invokation TCG · v7.1",
+      "path": "/gitcg/",
+      "summary": "双人回合制元素卡牌对战：投掷八元素骰子、触发 11 种元素反应、构筑 3 角色 + 30 行动牌牌组展开决斗。",
+      "players": {
+        "min": 2,
+        "max": 2
+      },
+      "duration": "10–25 分钟",
+      "tags": ["卡牌", "策略", "元素反应"],
+      "accent": "#6ec9ff",
+      "health": {
+        "url": "http://127.0.0.1:3005/healthz",
+        "roomsField": "rooms"
+      },
+      "maintenance": false,
+      "room": {
+        "pattern": "^[A-HJ-NP-Z2-9]{6}$",
+        "lookup": "http://127.0.0.1:3005/api/room/{code}",
+        "url": "/gitcg/?room={code}"
+      },
+      "cover": "covers/gitcg.svg"
     }
   ]
 }

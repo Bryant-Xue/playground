@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 360">
+  <defs>
+    <linearGradient id="cb-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#172b3b"/>
+      <stop offset="50%" stop-color="#0d1d29"/>
+      <stop offset="100%" stop-color="#09131d"/>
+    </linearGradient>
+    <linearGradient id="cb-gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f8e3a8"/>
+      <stop offset="50%" stop-color="#e0b25b"/>
+      <stop offset="100%" stop-color="#b97d2c"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="232" height="352" rx="18" fill="url(#cb-bg)" stroke="url(#cb-gold)" stroke-width="4"/>
+  <rect x="14" y="14" width="212" height="332" rx="12" fill="none" stroke="url(#cb-gold)" stroke-width="1.5" stroke-opacity="0.5"/>
+  <circle cx="120" cy="180" r="68" fill="none" stroke="url(#cb-gold)" stroke-width="1.8" stroke-dasharray="6 4" stroke-opacity="0.6"/>
+  <circle cx="120" cy="180" r="42" fill="#102937" stroke="url(#cb-gold)" stroke-width="2"/>
+  <path d="M120 96l14 68 68 16-68 16-14 68-14-68-68-16 68-16Z" fill="url(#cb-gold)" fill-opacity="0.22" stroke="url(#cb-gold)" stroke-width="2"/>
+  <circle cx="120" cy="180" r="9" fill="url(#cb-gold)"/>
+</svg>

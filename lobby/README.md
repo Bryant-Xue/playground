@@ -12,6 +12,7 @@
 | `/bell/*` | 夜市抢铃（systemd `bell-rush`，127.0.0.1:3003） |
 | `/splendor/*` | 璀璨宝石（systemd `polaris-splendor`，127.0.0.1:36104） |
 | `/uno/*` | UNO 纸牌（systemd `uno`，127.0.0.1:3004） |
+| `/gitcg/*` | 七圣召唤（systemd `gitcg`，127.0.0.1:3005，AGPL-3.0 独立服务） |
 
 ## 加一个新游戏
 

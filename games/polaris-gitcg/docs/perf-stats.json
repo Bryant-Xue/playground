@@ -1,0 +1,30 @@
+{
+  "generatedAt": "2026-12-08T13:34:37.789Z",
+  "concurrentRooms": 20,
+  "concurrentClients": 40,
+  "actionsSubmitted": 180,
+  "elapsedMs": 1042.4,
+  "httpLatency": {
+    "healthzP50Ms": 0.24,
+    "healthzP95Ms": 1.47,
+    "catalogP50Ms": 3.26,
+    "catalogP95Ms": 4.09
+  },
+  "memory": {
+    "idle": {
+      "rssMb": 577.22,
+      "heapUsedMb": 253.34,
+      "heapTotalMb": 278.59
+    },
+    "peak20Rooms": {
+      "rssMb": 590.91,
+      "heapUsedMb": 280.23,
+      "heapTotalMb": 316.47
+    },
+    "afterSocketsClosed": {
+      "rssMb": 616.41,
+      "heapUsedMb": 236.89,
+      "heapTotalMb": 308.17
+    }
+  }
+}

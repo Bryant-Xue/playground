@@ -1,0 +1,8 @@
+node_modules/
+dist/
+vendor/
+*.tsbuildinfo
+.env
+test-results/
+playwright-report/
+assets-pack/

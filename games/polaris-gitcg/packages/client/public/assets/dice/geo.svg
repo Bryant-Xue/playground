@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="g-geo" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fbbf24" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#78350f" stop-opacity="0.98"/>
+    </linearGradient>
+  </defs>
+  <polygon points="32,4 52,12 60,32 52,52 32,60 12,52 4,32 12,12" fill="url(#g-geo)" stroke="#fbbf24" stroke-width="2.8"/>
+  <polygon points="32,12 46,18 52,32 46,46 32,52 18,46 12,32 18,18" fill="none" stroke="#fbbf24" stroke-opacity="0.35" stroke-width="1.4"/>
+  <g style="color:#fbbf24" transform="translate(11 11) scale(0.65)"><polygon points="32,10 51,22 46,48 18,48 13,22" fill="currentColor" opacity="0.28" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round"/><polygon points="32,20 40,28 36,41 28,41 24,28" fill="currentColor"/></g>
+</svg>

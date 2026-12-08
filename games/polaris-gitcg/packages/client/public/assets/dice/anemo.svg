@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="g-anemo" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#5eead4" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#115e59" stop-opacity="0.98"/>
+    </linearGradient>
+  </defs>
+  <polygon points="32,4 52,12 60,32 52,52 32,60 12,52 4,32 12,12" fill="url(#g-anemo)" stroke="#5eead4" stroke-width="2.8"/>
+  <polygon points="32,12 46,18 52,32 46,46 32,52 18,46 12,32 18,18" fill="none" stroke="#5eead4" stroke-opacity="0.35" stroke-width="1.4"/>
+  <g style="color:#5eead4" transform="translate(11 11) scale(0.65)"><path d="M14 26h26a7 7 0 1 0-7-7M12 36h34a6 6 0 1 1-6 6M18 46h14a5 5 0 1 1-5 5" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" fill="none"/></g>
+</svg>

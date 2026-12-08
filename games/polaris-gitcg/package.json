@@ -1,0 +1,39 @@
+{
+  "name": "polaris-gitcg",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Polaris 游乐场 · 七圣召唤（Genius Invokation TCG）独立服务模块",
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "build:vendor": "node scripts/build-vendor.mjs",
+    "build": "npm run build:vendor && npm run build -w @gitcg/shared && npm run build -w @gitcg/server && npm run build -w @gitcg/client",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run build:vendor && vitest run",
+    "test:e2e": "playwright test",
+    "test:selfplay": "npm run build:vendor && tsx scripts/self-play-benchmark.mjs",
+    "test:perf": "tsx scripts/perf-benchmark.mjs",
+    "audit:cards": "npm run build:vendor && tsx scripts/audit-cards.mjs",
+    "assets:template": "node scripts/asset-pack.mjs template",
+    "assets:import": "node scripts/asset-pack.mjs import",
+    "assets:sync": "node scripts/asset-pack.mjs sync",
+    "assets:verify": "node scripts/asset-pack.mjs verify",
+    "dev:server": "npm run build:vendor && tsx watch packages/server/src/index.ts",
+    "dev:client": "npm run dev -w @gitcg/client",
+    "start": "node packages/server/dist/index.js"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^22.10.2",
+    "esbuild": "^0.24.2",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}
