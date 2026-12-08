@@ -1,7 +1,16 @@
-# Append this block inside your main Polaris Caddyfile site block to mount isolated Beta alongside production /gitcg/*:
+# ------------------------------------------------ 七圣召唤 Beta 内测（/gitcg-beta/ -> 127.0.0.1:3015）
+# 追加至 /etc/caddy/Caddyfile 主站块内（与生产 /gitcg/* 及大厅 games.json 完全隔离）
+# 建议先使用 `caddy hash-password --plaintext '<你的内测密码>'` 生成密码哈希后启用 basic_auth
 redir /gitcg-beta /gitcg-beta/ 308
 handle_path /gitcg-beta/* {
-  reverse_proxy 127.0.0.1:3015 {
-    flush_interval -1
-  }
+	# 如需公开内测可移除下方 basic_auth 块；私人内测推荐启用：
+	# basic_auth {
+	# 	beta <CADDY_BCRYPT_HASH>
+	# }
+	reverse_proxy 127.0.0.1:3015 {
+		transport http {
+			read_timeout 1h
+			write_timeout 1h
+		}
+	}
 }

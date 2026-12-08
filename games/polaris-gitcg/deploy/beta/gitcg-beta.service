@@ -1,19 +1,28 @@
 [Unit]
-Description=Polaris Genius Invokation TCG (Beta Release Candidate, v7.1.0, Isolated Port 3015)
+Description=Polaris Genius Invokation TCG Beta (v7.1.0, AGPL-3.0, Isolated Port 3015)
 After=network.target
 
 [Service]
 Type=simple
-WorkingDirectory=/opt/polaris/games/polaris-gitcg
+User=polaris-playground
+Group=polaris-playground
+WorkingDirectory=/srv/polaris-gitcg-beta
+EnvironmentFile=-/srv/polaris-gitcg-beta/.env
 Environment=NODE_ENV=production
 Environment=PORT=3015
 Environment=HOST=127.0.0.1
+Environment=SERVE_CLIENT_DIR=/srv/polaris-gitcg-beta/packages/client/dist
 Environment=LOG_FORMAT=json
 Environment=ROOM_IDLE_TTL_MS=1800000
-ExecStart=/usr/bin/env node packages/server/dist/index.js
-Restart=on-failure
+ExecStart=/usr/bin/env node /srv/polaris-gitcg-beta/packages/server/dist/index.js
+Restart=always
 RestartSec=3
+StandardOutput=journal
+StandardError=journal
 NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/srv/polaris-gitcg-beta
 LimitNOFILE=65535
 
 [Install]
