@@ -12,6 +12,7 @@
 | [`games/bluff-cards/`](./games/bluff-cards) | **吹牛扑克（Bluff Cards）** — 心理博弈纸牌游戏（`/bluff/`） |
 | [`games/polaris-tables/`](./games/polaris-tables) | 多款轻量桌游合集：**游泳31（Schwimmen）**（`/swim/`）、**贪心猪（Pig Dice）**（`/pig/`）、**夜市抢铃（Night Market Snap）**（`/bell/`） |
 | [`games/polaris-splendor/`](./games/polaris-splendor) | **璀璨宝石（Splendor）** — 文艺复兴宝石策略桌游（`/splendor/`） |
+| [`games/polaris-gitcg/`](./games/polaris-gitcg) | **七圣召唤（Genius Invokation TCG）** — 独立 AGPL-3.0 卡牌对战服务，锁定 v7.1.0（`/gitcg/`） |
 
 ## 环境变量说明
 

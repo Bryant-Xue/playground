@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" role="img" aria-label="七圣召唤牌桌封面">
+  <defs>
+    <radialGradient id="felt" cx="50%" cy="46%" r="65%">
+      <stop offset="0%" stop-color="#1d6b52"/>
+      <stop offset="68%" stop-color="#0d3d2f"/>
+      <stop offset="100%" stop-color="#06241c"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f6dc9a"/>
+      <stop offset="50%" stop-color="#e2b85c"/>
+      <stop offset="100%" stop-color="#c8913a"/>
+    </linearGradient>
+    <linearGradient id="cardBack" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#203b4a"/>
+      <stop offset="100%" stop-color="#0f2029"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="400" fill="url(#felt)"/>
+  <circle cx="320" cy="200" r="150" fill="none" stroke="url(#gold)" stroke-width="1.5" stroke-opacity="0.32" stroke-dasharray="6 6"/>
+  <circle cx="320" cy="200" r="112" fill="none" stroke="url(#gold)" stroke-width="1" stroke-opacity="0.22"/>
+  <g transform="translate(222, 108) rotate(-14 48 68)">
+    <rect x="0" y="0" width="96" height="136" rx="10" fill="url(#cardBack)" stroke="url(#gold)" stroke-width="2"/>
+    <path d="M48 34 L62 68 L48 102 L34 68 Z" fill="none" stroke="url(#gold)" stroke-width="2" stroke-opacity="0.8"/>
+    <circle cx="48" cy="68" r="7" fill="url(#gold)" opacity="0.85"/>
+  </g>
+  <g transform="translate(272, 92)">
+    <rect x="0" y="0" width="96" height="136" rx="10" fill="#132b36" stroke="url(#gold)" stroke-width="2.5"/>
+    <circle cx="48" cy="56" r="24" fill="#1e4d45" stroke="url(#gold)" stroke-width="1.5"/>
+    <path d="M48 39 L56 56 L48 73 L40 56 Z" fill="url(#gold)"/>
+    <rect x="18" y="96" width="60" height="6" rx="3" fill="url(#gold)" opacity="0.8"/>
+    <rect x="28" y="109" width="40" height="5" rx="2.5" fill="#9bd6c3" opacity="0.65"/>
+  </g>
+  <g transform="translate(322, 108) rotate(14 48 68)">
+    <rect x="0" y="0" width="96" height="136" rx="10" fill="url(#cardBack)" stroke="url(#gold)" stroke-width="2"/>
+    <polygon points="48,38 66,76 30,76" fill="none" stroke="#8ad9ff" stroke-width="2" stroke-opacity="0.85"/>
+    <circle cx="48" cy="64" r="5" fill="#8ad9ff"/>
+  </g>
+  <!-- 八面元素骰装饰 -->
+  <g transform="translate(152, 272)">
+    <polygon points="18,0 34,12 28,32 8,32 2,12" fill="#e56343" stroke="url(#gold)" stroke-width="1.5"/>
+  </g>
+  <g transform="translate(454, 272)">
+    <polygon points="18,0 34,12 28,32 8,32 2,12" fill="#4aa4e8" stroke="url(#gold)" stroke-width="1.5"/>
+  </g>
+  <text x="320" y="294" text-anchor="middle" fill="#f6dc9a" font-family="serif" font-size="22" font-weight="700" letter-spacing="4">七圣召唤 · v7.1</text>
+  <text x="320" y="320" text-anchor="middle" fill="#9cc6b4" font-family="sans-serif" font-size="12" letter-spacing="2">GENIUS INVOKATION TCG</text>
+</svg>
