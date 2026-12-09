@@ -12,6 +12,8 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { Server, type Socket } from 'socket.io';
 import {
+  AI_DIFFICULTY_LABELS,
+  AI_PERSONALITY_LABELS,
   GITCG_GAME_VERSION,
   PRESET_DECKS,
   ROOM_CODE_ALPHABET,
@@ -20,16 +22,36 @@ import {
   normalizeRoomCode,
   validateNickname,
   type AckResponse,
+  type AiDifficulty,
+  type AiPersonality,
   type AssetPackOverrides,
   type DeckSpec,
   type ErrorCode,
   type JoinRoomResult,
   type PlayerActionSubmission,
   type PlayerSide,
+  type PveMatchSummary,
+  type PveMode,
+  type PveTacticalNote,
   type RoomPlayer,
   type RoomSnapshot,
   type RoomStatus,
 } from '@gitcg/shared';
+import {
+  DeepSeekBotController,
+  LocalBotController,
+  type PlayerController,
+} from './ai/controllers.js';
+import { DeepSeekHttpClient, type LlmDecisionProvider } from './ai/deepseekClient.js';
+import { AiBudgetGuard, AiMetricsTracker } from './ai/metrics.js';
+import {
+  PVE_STAGES,
+  evaluatePveMatchSummary,
+  findPveStage,
+  listPracticeEnemyPresets,
+  listPublicPveStages,
+  type PveStageConfig,
+} from './ai/pveStages.js';
 import { getCatalog } from './cardCatalog.js';
 import { loadConfig, type ServerConfig } from './config.js';
 import { validateDeck } from './deckValidator.js';
@@ -54,6 +76,7 @@ export interface PlayerRecord {
   tokenHash: string;
   isHost: boolean;
   isReady: boolean;
+  isAi?: boolean;
   status: 'online' | 'offline';
   socketIds: Set<string>;
   deckId: string;
@@ -61,12 +84,36 @@ export interface PlayerRecord {
   deck: DeckSpec;
 }
 
+export interface RoomPveRuntime {
+  mode: PveMode;
+  stage: PveStageConfig | null;
+  stageName: string;
+  enemyName: string;
+  difficulty: AiDifficulty;
+  personality: AiPersonality;
+  model: string;
+  thinkingEnabled: boolean;
+  aiBackend: 'deepseek' | 'heuristic';
+  aiThinking: boolean;
+  aiController: PlayerController;
+  metrics: AiMetricsTracker;
+  aiRunningPromptId: string | null;
+  noteSeq: number;
+  recentNotes: PveTacticalNote[];
+  lastTacticalNote: PveTacticalNote | null;
+  summary: PveMatchSummary | null;
+  reactionsTriggered: number;
+  countedReactionEventSeq: number;
+}
+
 export interface RoomRecord {
   code: string;
   hostId: string;
+  mode: 'pvp' | 'pve';
   status: RoomStatus;
   players: Map<string, PlayerRecord>;
   match: GitcgMatchSession | null;
+  pve?: RoomPveRuntime;
   createdAt: number;
   lastActivityAt: number;
   creatorIp: string;
@@ -88,9 +135,16 @@ export interface AppInstance {
   close(): Promise<void>;
 }
 
-export function createApp(options: { config?: Partial<ServerConfig> } = {}): AppInstance {
-  const config: ServerConfig = { ...loadConfig(), ...options.config };
+export function createApp(options: { config?: Partial<ServerConfig>; aiProvider?: LlmDecisionProvider } = {}): AppInstance {
+  const baseCfg = loadConfig();
+  const config: ServerConfig = {
+    ...baseCfg,
+    ...options.config,
+    ai: { ...baseCfg.ai, ...options.config?.ai },
+  };
   const catalog = getCatalog();
+  const budgetGuard = new AiBudgetGuard();
+  const aiProvider: LlmDecisionProvider = options.aiProvider ?? new DeepSeekHttpClient(config.ai);
   const app = express();
   const httpServer = createServer(app);
   const io = new Server(httpServer, {
@@ -149,6 +203,7 @@ export function createApp(options: { config?: Partial<ServerConfig> } = {}): App
       side: p.side,
       isHost: p.isHost,
       isReady: p.isReady,
+      isAi: p.isAi,
       status: p.status,
       deckId: p.deckId,
       deckName: p.deckName,
@@ -162,6 +217,24 @@ export function createApp(options: { config?: Partial<ServerConfig> } = {}): App
       players,
       invitePath: `/room/${room.code}`,
       serverNow: Date.now(),
+      ...(room.mode === 'pve' && room.pve
+        ? {
+            mode: 'pve' as const,
+            pve: {
+              mode: room.pve.mode,
+              stageId: room.pve.stage?.id ?? null,
+              stageName: room.pve.stageName,
+              enemyName: room.pve.enemyName,
+              difficulty: room.pve.difficulty,
+              personality: room.pve.personality,
+              aiBackend: room.pve.aiBackend,
+              aiThinking: room.pve.aiThinking,
+              lastTacticalNote:
+                room.pve.mode === 'practice' || room.status === 'finished' ? room.pve.lastTacticalNote : null,
+              summary: room.pve.summary,
+            },
+          }
+        : {}),
     };
   }
 
@@ -169,10 +242,133 @@ export function createApp(options: { config?: Partial<ServerConfig> } = {}): App
     io.to(room.code).emit('room:update', snapshotOf(room));
   }
 
+  function updatePveReactionStats(room: RoomRecord): void {
+    const pve = room.pve;
+    const match = room.match;
+    if (!pve || !match) return;
+    const st = match.getVisibleState(0);
+    const oppCharIds = new Set(st.players[1].characters.map((c) => c.id));
+    const events = match.eventsFor(0, pve.countedReactionEventSeq);
+    for (const ev of events) {
+      pve.countedReactionEventSeq = Math.max(pve.countedReactionEventSeq, ev.seq);
+      if ((ev.type === 'damage' || ev.type === 'aura_applied') && Number(ev.data?.reactionType ?? 0) > 0) {
+        const targetId = Number(ev.data?.targetId ?? 0);
+        if (oppCharIds.has(targetId)) {
+          pve.reactionsTriggered += 1;
+        }
+      }
+    }
+  }
+
+  function finalizePveMatchSummary(room: RoomRecord, winner: PlayerSide | null): void {
+    const pve = room.pve;
+    const match = room.match;
+    if (!pve || !match || pve.summary) return;
+    updatePveReactionStats(room);
+    const st = match.getVisibleState(0);
+    const lostCharacters = st.players[0].characters.filter((c) => !c.alive).length;
+    pve.summary = evaluatePveMatchSummary({
+      mode: pve.mode,
+      stage: pve.stage,
+      enemyName: pve.enemyName,
+      winner,
+      rounds: Math.max(1, st.roundNumber),
+      lostCharacters,
+      reactionsTriggered: pve.reactionsTriggered,
+      metrics: pve.metrics.snapshot(),
+      recentNotes: pve.recentNotes.slice(-10),
+    });
+  }
+
+  function scheduleAiStep(room: RoomRecord): void {
+    const pve = room.pve;
+    const match = room.match;
+    if (!pve || !match || match.isEnded() || match.isDisposed()) return;
+    const prompt = match.getLegalActions(1);
+    if (!prompt) return;
+    if (pve.aiRunningPromptId === prompt.promptId) return;
+
+    pve.aiRunningPromptId = prompt.promptId;
+    pve.aiThinking = true;
+    broadcastRoom(room);
+
+    queueMicrotask(() => {
+      void (async () => {
+        const aiPlayer = [...room.players.values()].find((p) => p.side === 1);
+        if (!aiPlayer || room.match !== match || match.isEnded() || match.isDisposed()) {
+          if (room.pve === pve && pve.aiRunningPromptId === prompt.promptId) {
+            pve.aiRunningPromptId = null;
+            pve.aiThinking = false;
+          }
+          return;
+        }
+
+        try {
+          const recent = match.eventsFor(1, 0).slice(-10);
+          const decision = await pve.aiController.decide({
+            state: match.getVisibleState(1),
+            prompt,
+            recentEvents: recent,
+            catalog,
+            side: 1,
+            deck: aiPlayer.deck,
+            getLivePromptCheck: () => {
+              if (!room.match || room.match !== match || match.isEnded() || match.isDisposed()) {
+                return { promptId: '', stateVersion: -1, ended: true };
+              }
+              const cur = match.getLegalActions(1);
+              return cur
+                ? { promptId: cur.promptId, stateVersion: cur.stateVersion, ended: false }
+                : { promptId: '', stateVersion: match.getStateVersion(), ended: false };
+            },
+          });
+
+          if (!decision || decision.stale || room.match !== match || match.isEnded() || match.isDisposed()) {
+            return;
+          }
+
+          const res = match.submitAction(1, {
+            promptId: prompt.promptId,
+            requestId: `ai-${prompt.promptId}`,
+            expectedStateVersion: prompt.stateVersion,
+            submission: decision.submission,
+          });
+
+          if (res.ok) {
+            const note: PveTacticalNote = {
+              seq: ++pve.noteSeq,
+              source: decision.note.source,
+              actionLabel: decision.note.actionLabel,
+              reason: decision.note.reason,
+            };
+            pve.lastTacticalNote = note;
+            pve.recentNotes.push(note);
+            if (pve.recentNotes.length > 20) pve.recentNotes.shift();
+          }
+        } catch (err) {
+          console.error(`[gitcg][${room.code}] AI decision error:`, err);
+        } finally {
+          if (room.pve === pve && pve.aiRunningPromptId === prompt.promptId) {
+            pve.aiRunningPromptId = null;
+            pve.aiThinking = false;
+            if (!match.isDisposed() && rooms.has(room.code)) {
+              broadcastRoom(room);
+              if (!match.isEnded() && match.getLegalActions(1)) {
+                scheduleAiStep(room);
+              }
+            }
+          }
+        }
+      })();
+    });
+  }
+
   function broadcastGameState(room: RoomRecord): void {
     const match = room.match;
     if (!match) return;
+    if (room.mode === 'pve') updatePveReactionStats(room);
     for (const p of room.players.values()) {
+      if (p.isAi || p.socketIds.size === 0) continue;
       const state = match.getVisibleState(p.side);
       const newEvents = match.eventsFor(p.side, room.sentEventSeq[p.side]!);
       if (newEvents.length > 0) {
@@ -189,6 +385,10 @@ export function createApp(options: { config?: Partial<ServerConfig> } = {}): App
     if (!room) return;
     for (const timer of room.disconnectTimers.values()) clearTimeout(timer);
     room.disconnectTimers.clear();
+    if (room.pve) {
+      room.pve.aiController.cancelPending();
+      room.pve.aiThinking = false;
+    }
     if (room.match) {
       room.match.destroy();
       room.match = null;
@@ -202,11 +402,71 @@ export function createApp(options: { config?: Partial<ServerConfig> } = {}): App
     rooms.delete(code);
   }
 
+  function buildPveController(params: {
+    difficulty: AiDifficulty;
+    personality: AiPersonality;
+    stageName: string;
+    modelTier: 'flash' | 'pro';
+    thinkingEnabled: boolean;
+    metrics: AiMetricsTracker;
+  }): { controller: PlayerController; backend: 'deepseek' | 'heuristic'; model: string; thinkingEnabled: boolean } {
+    const hasProviderKey =
+      config.ai.enabled &&
+      (Boolean(config.ai.deepseekApiKey) || options.aiProvider !== undefined);
+    const model = params.modelTier === 'pro' ? config.ai.highDifficultyModel : config.ai.defaultModel;
+    const thinking = params.thinkingEnabled || config.ai.thinkingEnabled;
+
+    if (!hasProviderKey) {
+      return {
+        controller: new LocalBotController({
+          difficulty: params.difficulty,
+          personality: params.personality,
+          stageName: params.stageName,
+          metrics: params.metrics,
+        }),
+        backend: 'heuristic',
+        model,
+        thinkingEnabled: thinking,
+      };
+    }
+
+    return {
+      controller: new DeepSeekBotController({
+        aiConfig: {
+          ...config.ai,
+          deepseekApiKey: config.ai.deepseekApiKey ?? (options.aiProvider ? 'mock-key' : null),
+        },
+        provider: aiProvider,
+        budgetGuard,
+        metrics: params.metrics,
+        model,
+        thinkingEnabled: thinking,
+        difficulty: params.difficulty,
+        personality: params.personality,
+        stageName: params.stageName,
+      }),
+      backend: 'deepseek',
+      model,
+      thinkingEnabled: thinking,
+    };
+  }
+
   function startMatchForRoom(room: RoomRecord): void {
     const p0 = [...room.players.values()].find((p) => p.side === 0);
     const p1 = [...room.players.values()].find((p) => p.side === 1);
     if (!p0 || !p1) throw new Error('Missing players for match');
     if (room.match) room.match.destroy();
+    if (room.pve) {
+      room.pve.aiController.cancelPending();
+      room.pve.aiRunningPromptId = null;
+      room.pve.aiThinking = false;
+      room.pve.summary = null;
+      room.pve.reactionsTriggered = 0;
+      room.pve.countedReactionEventSeq = 0;
+      room.pve.noteSeq = 0;
+      room.pve.recentNotes = [];
+      room.pve.lastTacticalNote = null;
+    }
 
     const testAlwaysOmni =
       (process.env.NODE_ENV === 'test' || process.env.GITCG_ALLOW_TEST_FLAGS === '1') &&
@@ -222,17 +482,27 @@ export function createApp(options: { config?: Partial<ServerConfig> } = {}): App
       onUpdate: () => {
         try {
           broadcastGameState(room);
+          if (room.mode === 'pve') scheduleAiStep(room);
         } catch (err) {
           console.error(`[gitcg][${room.code}] broadcast error:`, err);
         }
       },
-      onEnd: () => {
+      onEnd: (winner) => {
+        if (room.pve) {
+          room.pve.aiController.cancelPending();
+          room.pve.aiThinking = false;
+          finalizePveMatchSummary(room, winner);
+        }
         room.status = 'finished';
         broadcastRoom(room);
         broadcastGameState(room);
       },
       onError: (err) => {
         console.error(`[gitcg][${room.code}] match isolated error:`, err);
+        if (room.pve) {
+          room.pve.aiController.cancelPending();
+          room.pve.aiThinking = false;
+        }
         room.status = 'finished';
         io.to(room.code).emit('game:error', { code: 'INTERNAL_ERROR', message: '本局引擎发生异常，已安全结束' });
         broadcastRoom(room);
@@ -240,6 +510,7 @@ export function createApp(options: { config?: Partial<ServerConfig> } = {}): App
     });
     broadcastRoom(room);
     broadcastGameState(room);
+    if (room.mode === 'pve') scheduleAiStep(room);
   }
 
   const gcInterval = setInterval(() => {
@@ -404,6 +675,22 @@ export function createApp(options: { config?: Partial<ServerConfig> } = {}): App
     res.json({ ok: true, coverage });
   });
 
+  app.get('/api/pve/stages', (_req, res) => {
+    res.json({
+      ok: true,
+      version: GITCG_GAME_VERSION,
+      aiStatus: {
+        enabled: config.ai.enabled,
+        deepseekConfigured: Boolean(config.ai.deepseekApiKey) || options.aiProvider !== undefined,
+        budget: budgetGuard.getStatus(config.ai),
+      },
+      stages: listPublicPveStages(catalog),
+      practicePresets: listPracticeEnemyPresets(catalog),
+      difficulties: AI_DIFFICULTY_LABELS,
+      personalities: AI_PERSONALITY_LABELS,
+    });
+  });
+
   app.get('/api/legal', (_req, res) => {
     res.json({
       ok: true,
@@ -468,6 +755,11 @@ export function createApp(options: { config?: Partial<ServerConfig> } = {}): App
       if (player.socketIds.size > 0) return;
 
       if (graceful) {
+        if (room.mode === 'pve') {
+          if (room.pve) room.pve.aiController.cancelPending();
+          cleanupRoom(room.code);
+          return;
+        }
         if (room.status === 'waiting') {
           if (player.isHost) {
             cleanupRoom(room.code, '房主已离开，房间关闭');
@@ -490,6 +782,11 @@ export function createApp(options: { config?: Partial<ServerConfig> } = {}): App
       const timer = setTimeout(() => {
         room.disconnectTimers.delete(player.id);
         if (player.status !== 'offline') return;
+        if (room.mode === 'pve') {
+          if (room.pve) room.pve.aiController.cancelPending();
+          cleanupRoom(room.code);
+          return;
+        }
         if (room.status === 'waiting') {
           if (player.isHost) cleanupRoom(room.code, '房主长时间掉线，房间关闭');
           else {
@@ -562,6 +859,7 @@ export function createApp(options: { config?: Partial<ServerConfig> } = {}): App
         const room: RoomRecord = {
           code,
           hostId: playerId,
+          mode: 'pvp',
           status: 'waiting',
           players: new Map([[playerId, player]]),
           match: null,
@@ -750,6 +1048,249 @@ export function createApp(options: { config?: Partial<ServerConfig> } = {}): App
         room.lastActivityAt = Date.now();
         startMatchForRoom(room);
         ack(ok(snapshotOf(room)));
+      }),
+    );
+
+    socket.on(
+      'pve:start',
+      guarded<{
+        mode?: PveMode;
+        stageId?: string;
+        nickname?: string;
+        deckId?: string;
+        deck?: DeckSpec;
+        deckName?: string;
+        enemyDeckId?: string;
+        enemyDeck?: DeckSpec;
+        enemyName?: string;
+        difficulty?: AiDifficulty;
+        personality?: AiPersonality;
+      }>((payload, ack: Ack<JoinRoomResult>) => {
+        const nick = validateNickname(payload?.nickname || '旅行者');
+        if (!nick.valid) return ack(fail('INVALID_NICKNAME', nick.error!));
+        if (rooms.size >= config.maxRooms) return ack(fail('ROOM_FULL', '服务器房间已满'));
+        if (config.maxRoomsPerIp > 0) {
+          let ipCount = 0;
+          for (const r of rooms.values()) if (r.creatorIp === ip) ipCount += 1;
+          if (ipCount >= config.maxRoomsPerIp) return ack(fail('ROOM_FULL', '当前网络创建的房间过多'));
+        }
+        if (config.ai.maxPveRoomsPerIp > 0) {
+          let pveIpCount = 0;
+          for (const r of rooms.values()) if (r.mode === 'pve' && r.creatorIp === ip) pveIpCount += 1;
+          if (pveIpCount >= config.ai.maxPveRoomsPerIp) {
+            return ack(fail('AI_BUDGET_EXCEEDED', '当前网络进行中的 PvE 对局数量已达上限'));
+          }
+        }
+
+        const resolvedPlayerDeck = resolveRequestedDeck(payload);
+        if (!resolvedPlayerDeck.ok) return ack(fail('INVALID_DECK', resolvedPlayerDeck.message));
+
+        const pveMode: PveMode = payload?.mode === 'practice' ? 'practice' : 'campaign';
+        let stage: PveStageConfig | null = null;
+        let stageName = '自由练习';
+        let enemyName = '练习 AI 牌手';
+        let enemyDeck: DeckSpec;
+        let enemyDeckId = PRESET_DECKS[1]!.id;
+        let enemyDeckName = PRESET_DECKS[1]!.name;
+        let difficulty: AiDifficulty = 'normal';
+        let personality: AiPersonality = 'reaction';
+        let modelTier: 'flash' | 'pro' = 'flash';
+        let thinkingEnabled = false;
+
+        if (pveMode === 'campaign') {
+          stage = findPveStage(String(payload?.stageId ?? PVE_STAGES[0]!.id));
+          if (!stage) return ack(fail('INVALID_STAGE', '指定的 PvE 关卡不存在'));
+          stageName = stage.name;
+          enemyName = stage.enemyName;
+          enemyDeck = { characters: [...stage.deck.characters], cards: [...stage.deck.cards] };
+          enemyDeckId = stage.id;
+          enemyDeckName = stage.name;
+          difficulty = stage.difficulty;
+          personality = stage.personality;
+          modelTier = stage.modelTier;
+          thinkingEnabled = stage.thinkingEnabled;
+        } else {
+          const validDiffs: AiDifficulty[] = ['novice', 'normal', 'hard', 'master'];
+          const validPers: AiPersonality[] = ['aggressive', 'defensive', 'control', 'summon', 'reaction', 'tempo'];
+          if (payload?.difficulty && validDiffs.includes(payload.difficulty)) {
+            difficulty = payload.difficulty;
+          }
+          if (payload?.personality && validPers.includes(payload.personality)) {
+            personality = payload.personality;
+          }
+          // 服务端控制模型档位，不允许前端直接传入任意模型名或 maxOutputTokens
+          modelTier = difficulty === 'master' ? 'pro' : 'flash';
+          thinkingEnabled = difficulty === 'master';
+
+          if (payload?.enemyDeck) {
+            const check = validateDeck(payload.enemyDeck, catalog);
+            if (!check.ok) return ack(fail('INVALID_DECK', `敌方牌组不合法：${check.message}`));
+            enemyDeck = { characters: [...payload.enemyDeck.characters], cards: [...payload.enemyDeck.cards] };
+            enemyDeckId = payload.enemyDeckId ? String(payload.enemyDeckId).slice(0, 40) : 'custom-enemy';
+            enemyDeckName = String(payload.enemyName || '自定义敌方阵容').slice(0, 32);
+            enemyName = enemyDeckName;
+          } else {
+            const presets = listPracticeEnemyPresets(catalog);
+            const matchedPreset = presets.find((p) => p.id === payload?.enemyDeckId || p.sourceStageId === payload?.enemyDeckId);
+            if (matchedPreset) {
+              enemyDeck = matchedPreset.deck;
+              enemyDeckId = matchedPreset.id;
+              enemyDeckName = matchedPreset.name;
+              enemyName = String(payload?.enemyName || matchedPreset.name).slice(0, 32);
+            } else {
+              const preset = findPresetDeck(String(payload?.enemyDeckId ?? PRESET_DECKS[1]!.id));
+              enemyDeck = preset.deck;
+              enemyDeckId = preset.id;
+              enemyDeckName = preset.name;
+              enemyName = String(payload?.enemyName || `AI · ${preset.name}`).slice(0, 32);
+            }
+          }
+        }
+
+        const code = genRoomCode();
+        const playerId = randomUUID();
+        const aiId = `ai-${randomUUID()}`;
+        const sessionToken = randomBytes(24).toString('hex');
+
+        const humanPlayer: PlayerRecord = {
+          id: playerId,
+          nickname: nick.value,
+          side: 0,
+          tokenHash: hashToken(sessionToken),
+          isHost: true,
+          isReady: true,
+          status: 'online',
+          socketIds: new Set([socket.id]),
+          deckId: resolvedPlayerDeck.deckId,
+          deckName: resolvedPlayerDeck.deckName,
+          deck: resolvedPlayerDeck.deck,
+        };
+        const aiPlayer: PlayerRecord = {
+          id: aiId,
+          nickname: enemyName,
+          side: 1,
+          tokenHash: hashToken(randomBytes(24).toString('hex')),
+          isHost: false,
+          isReady: true,
+          isAi: true,
+          status: 'online',
+          socketIds: new Set(),
+          deckId: enemyDeckId,
+          deckName: enemyDeckName,
+          deck: enemyDeck,
+        };
+
+        const metrics = new AiMetricsTracker(config.ai.pricing);
+        const built = buildPveController({
+          difficulty,
+          personality,
+          stageName,
+          modelTier,
+          thinkingEnabled,
+          metrics,
+        });
+
+        const room: RoomRecord = {
+          code,
+          hostId: playerId,
+          mode: 'pve',
+          status: 'waiting',
+          players: new Map([
+            [playerId, humanPlayer],
+            [aiId, aiPlayer],
+          ]),
+          match: null,
+          pve: {
+            mode: pveMode,
+            stage,
+            stageName,
+            enemyName,
+            difficulty,
+            personality,
+            model: built.model,
+            thinkingEnabled: built.thinkingEnabled,
+            aiBackend: built.backend,
+            aiThinking: false,
+            aiController: built.controller,
+            metrics,
+            aiRunningPromptId: null,
+            noteSeq: 0,
+            recentNotes: [],
+            lastTacticalNote: null,
+            summary: null,
+            reactionsTriggered: 0,
+            countedReactionEventSeq: 0,
+          },
+          createdAt: Date.now(),
+          lastActivityAt: Date.now(),
+          creatorIp: ip,
+          sentEventSeq: [0, 0],
+          disconnectTimers: new Map(),
+        };
+
+        rooms.set(code, room);
+        socketIndex.set(socket.id, { code, playerId });
+        void socket.join(code);
+
+        startMatchForRoom(room);
+        logEvent('info', 'pve_room_started', {
+          code,
+          pveMode,
+          stageId: stage?.id ?? null,
+          aiBackend: built.backend,
+        });
+
+        ack(
+          ok({
+            room: snapshotOf(room),
+            playerId,
+            side: 0,
+            sessionToken,
+            state: room.match!.getVisibleState(0),
+            events: room.match!.eventsFor(0, 0),
+          }),
+        );
+      }),
+    );
+
+    socket.on(
+      'pve:restart',
+      guarded<unknown>((_payload, ack: Ack<JoinRoomResult>) => {
+        const link = socketIndex.get(socket.id);
+        if (!link) return ack(fail('ROOM_NOT_FOUND', '未加入房间'));
+        const room = rooms.get(link.code);
+        if (!room || room.mode !== 'pve' || !room.pve) {
+          return ack(fail('ROOM_NOT_FOUND', '当前不是 PvE 房间'));
+        }
+        const player = room.players.get(link.playerId);
+        if (!player || !player.isHost) return ack(fail('NOT_HOST', '只有玩家可以重置 PvE 挑战'));
+
+        room.pve.aiController.cancelPending();
+        const freshMetrics = new AiMetricsTracker(config.ai.pricing);
+        const built = buildPveController({
+          difficulty: room.pve.difficulty,
+          personality: room.pve.personality,
+          stageName: room.pve.stageName,
+          modelTier: room.pve.stage?.modelTier ?? (room.pve.difficulty === 'master' ? 'pro' : 'flash'),
+          thinkingEnabled: room.pve.thinkingEnabled,
+          metrics: freshMetrics,
+        });
+        room.pve.metrics = freshMetrics;
+        room.pve.aiController = built.controller;
+        room.pve.aiBackend = built.backend;
+        room.lastActivityAt = Date.now();
+
+        startMatchForRoom(room);
+        ack(
+          ok({
+            room: snapshotOf(room),
+            playerId: player.id,
+            side: player.side,
+            sessionToken: '',
+            state: room.match!.getVisibleState(player.side),
+            events: room.match!.eventsFor(player.side, 0),
+          }),
+        );
       }),
     );
 

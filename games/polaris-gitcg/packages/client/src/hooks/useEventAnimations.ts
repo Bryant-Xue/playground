@@ -253,7 +253,7 @@ export function useEventAnimations(
           if (ev.summary && !ev.data?.hidden && nextToast?.tone !== 'reaction' && nextToast?.tone !== 'victory') {
             nextToast = { key: `toast-${ev.seq}`, title: ev.summary, tone: 'card' };
           }
-          if (ev.side === 0 || ev.side === 1) {
+          if (!ev.data?.hidden && defId > 0 && (ev.side === 0 || ev.side === 1)) {
             const elementCode = resolveCardElementCode(defId, ev.side, catalog, activeElementBySide);
             const elMeta = resolveElementAsset(elementCode);
             const theme = ELEMENT_VFX_THEME[elementCode] ?? ELEMENT_VFX_THEME[DICE_CODE.OMNI]!;

@@ -5,11 +5,15 @@ import {
   normalizeRoomCode,
   resolveBoardAssets,
   type AckResponse,
+  type AiDifficulty,
+  type AiPersonality,
+  type DeckSpec,
   type GitcgGameEvent,
   type JoinRoomResult,
   type PlayerActionSubmission,
   type PlayerSide,
   type PlayerVisibleState,
+  type PveMode,
   type RoomSnapshot,
 } from '@gitcg/shared';
 import { AssetPackModal } from './components/AssetPackModal';
@@ -17,7 +21,10 @@ import { BattleBoard } from './components/BattleBoard';
 import { ElementBadge } from './components/CardArtwork';
 import { CardEncyclopedia } from './components/CardEncyclopedia';
 import { DeckBuilder } from './components/DeckBuilder';
+import { PveCampaignView } from './components/PveCampaignView';
+import { PvePracticeView } from './components/PvePracticeView';
 import { useCatalog } from './hooks/useCatalog';
+import { usePveProgress } from './hooks/usePveProgress';
 import { useSavedDecks } from './hooks/useSavedDecks';
 
 const BASE = import.meta.env.BASE_URL || '/gitcg/';
@@ -40,10 +47,13 @@ function readInviteCode(): string {
 export function App() {
   const catalog = useCatalog();
   const decksStore = useSavedDecks();
+  const pveStore = usePveProgress();
 
   const [socket, setSocket] = useState<Socket | null>(null);
   const [connected, setConnected] = useState(false);
-  const [activeTab, setActiveTab] = useState<'lobby' | 'encyclopedia' | 'builder'>('lobby');
+  const [activeTab, setActiveTab] = useState<'lobby' | 'campaign' | 'practice' | 'encyclopedia' | 'builder'>('lobby');
+  const [pveStarting, setPveStarting] = useState(false);
+  const [lastRecordedFinishKey, setLastRecordedFinishKey] = useState<string>('');
   const [assetsModalOpen, setAssetsModalOpen] = useState(false);
   const [legalModalOpen, setLegalModalOpen] = useState(false);
   const [legalInfo, setLegalInfo] = useState<Record<string, unknown> | null>(null);
@@ -155,12 +165,80 @@ export function App() {
   };
 
   const handleLeaveRoom = async () => {
+    const returnTab = room?.mode === 'pve' ? (room.pve?.mode === 'practice' ? 'practice' : 'campaign') : 'lobby';
     await emitAck('room:leave');
     localStorage.removeItem(STORAGE_SESSION);
     setRoom(null);
     setGameState(null);
     setEvents([]);
+    setActiveTab(returnTab);
     window.history.replaceState(null, '', BASE);
+  };
+
+  useEffect(() => {
+    if (room?.mode === 'pve' && room.status === 'finished' && room.pve?.summary) {
+      const key = `${room.code}:${room.pve.summary.rounds}:${room.pve.summary.earnedStars}:${room.pve.summary.winner}`;
+      if (key !== lastRecordedFinishKey) {
+        setLastRecordedFinishKey(key);
+        pveStore.recordSummary(room.pve.summary);
+      }
+    }
+  }, [room, lastRecordedFinishKey, pveStore.recordSummary]);
+
+  const handleStartPve = async (params: {
+    mode: PveMode;
+    stageId?: string;
+    enemyDeckId?: string;
+    enemyDeck?: DeckSpec;
+    enemyName?: string;
+    difficulty?: AiDifficulty;
+    personality?: AiPersonality;
+  }) => {
+    if (pveStarting) return;
+    setError(null);
+    setPveStarting(true);
+    try {
+      localStorage.setItem(STORAGE_NICK, nickname || '旅行者');
+      const deckPayload = activeDeckRecord
+        ? { deckId: activeDeckRecord.id, deckName: activeDeckRecord.name, deck: activeDeckRecord.deck }
+        : { deckId: PRESET_DECKS[0]!.id };
+
+      const res = await emitAck<JoinRoomResult>('pve:start', {
+        nickname: nickname || '旅行者',
+        ...deckPayload,
+        ...params,
+      });
+      if (!res.ok) {
+        setError(res.error.message);
+        return;
+      }
+      setLastRecordedFinishKey('');
+      setRoom(res.data.room);
+      setMySide(res.data.side);
+      setMyId(res.data.playerId);
+      setGameState(res.data.state);
+      setEvents(res.data.events);
+      localStorage.setItem(
+        STORAGE_SESSION,
+        JSON.stringify({ roomCode: res.data.room.code, playerId: res.data.playerId, sessionToken: res.data.sessionToken }),
+      );
+      window.history.replaceState(null, '', `${BASE}room/${res.data.room.code}`);
+    } finally {
+      setPveStarting(false);
+    }
+  };
+
+  const handleRestartPve = async () => {
+    setError(null);
+    const res = await emitAck<JoinRoomResult>('pve:restart');
+    if (!res.ok) {
+      setError(res.error.message);
+      return;
+    }
+    setLastRecordedFinishKey('');
+    setRoom(res.data.room);
+    setGameState(res.data.state);
+    setEvents(res.data.events);
   };
 
   const submitPrompt = async (submission: PlayerActionSubmission) => {
@@ -211,6 +289,24 @@ export function App() {
               }`}
             >
               对战大厅
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('campaign')}
+              className={`rounded-xl px-3 py-1.5 font-bold transition ${
+                activeTab === 'campaign' ? 'bg-[#f6dc9a] text-[#2b1800]' : 'bg-white/5 text-white/80 hover:bg-white/15'
+              }`}
+            >
+              冒险闯关
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('practice')}
+              className={`rounded-xl px-3 py-1.5 font-bold transition ${
+                activeTab === 'practice' ? 'bg-[#f6dc9a] text-[#2b1800]' : 'bg-white/5 text-white/80 hover:bg-white/15'
+              }`}
+            >
+              自由练习
             </button>
             <button
               type="button"
@@ -354,6 +450,20 @@ export function App() {
             <div className="mt-4 grid grid-cols-2 gap-2.5 text-xs">
               <button
                 type="button"
+                onClick={() => setActiveTab('campaign')}
+                className="rounded-xl border border-[#f6dc9a]/40 bg-[#f6dc9a]/15 py-2.5 font-bold text-[#f6dc9a] hover:bg-[#f6dc9a]/25"
+              >
+                ⚔ PvE 冒险闯关
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('practice')}
+                className="rounded-xl border border-sky-400/35 bg-sky-500/15 py-2.5 font-bold text-sky-200 hover:bg-sky-500/25"
+              >
+                🎯 AI 自由练习
+              </button>
+              <button
+                type="button"
                 onClick={() => setActiveTab('encyclopedia')}
                 className="rounded-xl border border-white/15 bg-white/5 py-2.5 font-bold hover:bg-white/15"
               >
@@ -369,6 +479,43 @@ export function App() {
             </div>
           </aside>
         </main>
+      )}
+
+      {!room && activeTab === 'campaign' && (
+        <PveCampaignView
+          meta={pveStore.meta}
+          loading={pveStore.loading}
+          progress={pveStore.progress}
+          isStageUnlocked={pveStore.isStageUnlocked}
+          catalog={catalog}
+          savedDecks={decksStore.savedDecks}
+          selectedDeckId={selectedDeckId}
+          onSelectDeckId={setSelectedDeckId}
+          nickname={nickname}
+          onNicknameChange={setNickname}
+          connected={connected}
+          starting={pveStarting}
+          onStartStage={(stageId) => handleStartPve({ mode: 'campaign', stageId })}
+          onGoBuilder={() => setActiveTab('builder')}
+          onResetProgress={pveStore.resetProgress}
+        />
+      )}
+
+      {!room && activeTab === 'practice' && (
+        <PvePracticeView
+          meta={pveStore.meta}
+          loading={pveStore.loading}
+          catalog={catalog}
+          savedDecks={decksStore.savedDecks}
+          selectedDeckId={selectedDeckId}
+          onSelectDeckId={setSelectedDeckId}
+          nickname={nickname}
+          onNicknameChange={setNickname}
+          connected={connected}
+          starting={pveStarting}
+          onStartPractice={(opts) => handleStartPve({ mode: 'practice', ...opts })}
+          onGoBuilder={() => setActiveTab('builder')}
+        />
       )}
 
       {!room && activeTab === 'encyclopedia' && <CardEncyclopedia catalog={catalog} />}
@@ -492,6 +639,7 @@ export function App() {
             await emitAck('game:surrender');
           }}
           onLeaveRoom={handleLeaveRoom}
+          onRestartPve={room.mode === 'pve' ? handleRestartPve : undefined}
         />
       )}
 

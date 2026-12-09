@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  AI_DIFFICULTY_LABELS,
+  AI_PERSONALITY_LABELS,
   DICE_CODE,
   resolveBoardAssets,
   resolveBuiltinIconUrl,
@@ -48,6 +50,7 @@ export function BattleBoard({
   onSubmitPrompt,
   onSurrender,
   onLeaveRoom,
+  onRestartPve,
 }: {
   room: RoomSnapshot;
   mySide: PlayerSide;
@@ -57,7 +60,10 @@ export function BattleBoard({
   onSubmitPrompt: (submission: PlayerActionSubmission) => Promise<void>;
   onSurrender: () => Promise<void>;
   onLeaveRoom: () => Promise<void>;
+  onRestartPve?: () => Promise<void>;
 }) {
+  const isPve = room.mode === 'pve' && Boolean(room.pve);
+  const pveInfo = room.pve;
   const oppSide: PlayerSide = mySide === 0 ? 1 : 0;
   const mePlayer = gameState.players[mySide];
   const oppPlayer = gameState.players[oppSide];
@@ -417,6 +423,24 @@ export function BattleBoard({
           >
             {isFinished ? '对局已结束' : prompt ? '轮到你决策' : '等待对手操作'}
           </span>
+          {isPve && pveInfo && (
+            <>
+              <span className="rounded-lg border border-[#f6dc9a]/35 bg-[#f6dc9a]/15 px-2.5 py-1 font-bold text-[#f6dc9a]">
+                {pveInfo.stageName}
+              </span>
+              <span className="rounded-lg border border-sky-400/30 bg-sky-500/15 px-2 py-1 text-[11px] text-sky-200">
+                {AI_DIFFICULTY_LABELS[pveInfo.difficulty].label} · {AI_PERSONALITY_LABELS[pveInfo.personality].label}
+              </span>
+              {pveInfo.aiThinking && !isFinished && (
+                <span
+                  data-testid="ai-thinking-indicator"
+                  className="animate-pulse rounded-lg border border-amber-300/45 bg-amber-500/20 px-2.5 py-1 font-bold text-amber-200"
+                >
+                  🤖 AI 正在思考战术…
+                </span>
+              )}
+            </>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -469,6 +493,15 @@ export function BattleBoard({
           >
             📜 结算日志 ({events.length})
           </button>
+          {!isFinished && isPve && onRestartPve && (
+            <button
+              type="button"
+              onClick={() => void onRestartPve()}
+              className="rounded-lg border border-amber-300/35 bg-amber-500/15 px-2.5 py-1 text-amber-200 hover:bg-amber-500/25"
+            >
+              重开本局
+            </button>
+          )}
           {!isFinished && (
             <button
               type="button"
@@ -484,10 +517,21 @@ export function BattleBoard({
       {/* 对手区：隐藏手牌扇面 + 牌堆 + 信息条 */}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-black/35 px-4 py-2 text-xs">
         <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-          <span className="font-bold text-rose-200">对手：{oppRoomPlayer?.nickname ?? `P${oppSide + 1}`}</span>
+          <span className="font-bold text-rose-200">
+            {isPve ? 'AI 对手' : '对手'}：{oppRoomPlayer?.nickname ?? `P${oppSide + 1}`}
+          </span>
           <span className="rounded bg-white/10 px-2 py-0.5">手牌 {oppPlayer.handCount}</span>
           <span className="rounded bg-white/10 px-2 py-0.5">元素骰 {oppPlayer.diceCount}</span>
           {oppPlayer.declaredEnd && <span className="rounded bg-amber-500/25 px-2 py-0.5 text-amber-200">已宣布结束</span>}
+          {isPve && pveInfo?.lastTacticalNote && (
+            <span
+              data-testid="pve-tactical-note"
+              className="max-w-md truncate rounded-lg border border-sky-400/30 bg-sky-950/50 px-2 py-0.5 text-[11px] text-sky-200"
+              title={`${pveInfo.lastTacticalNote.actionLabel}：${pveInfo.lastTacticalNote.reason}`}
+            >
+              💡 {pveInfo.lastTacticalNote.actionLabel} · {pveInfo.lastTacticalNote.reason}
+            </span>
+          )}
         </div>
         <div className="flex items-center gap-3">
           <div className="flex items-center -space-x-1.5">
@@ -1029,7 +1073,7 @@ export function BattleBoard({
           data-testid="match-result-modal"
           className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
         >
-          <div className="w-full max-w-md rounded-3xl border border-[#f6dc9a]/50 bg-[#0e1624] p-6 text-center shadow-2xl">
+          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl border border-[#f6dc9a]/50 bg-[#0e1624] p-6 text-center shadow-2xl">
             <div className="text-3xl font-black text-[#f6dc9a]">
               {gameState.winner === mySide ? '🏆 胜利！' : gameState.winner === null ? '🤝 平局' : '对局结束'}
             </div>
@@ -1040,17 +1084,82 @@ export function BattleBoard({
                   ? `${oppRoomPlayer?.nickname ?? '对手'} 赢得了本局胜利。`
                   : '双方打成平手。'}
             </p>
+
+            {isPve && pveInfo?.summary && (
+              <div className="mt-4 space-y-3 text-left text-xs">
+                {/* PvE 星级评价 */}
+                <div className="rounded-2xl border border-[#f6dc9a]/35 bg-black/40 p-3.5">
+                  <div className="mb-2 flex items-center justify-between">
+                    <span className="font-bold text-[#f6dc9a]">
+                      {pveInfo.summary.stageName} · 评价结果
+                    </span>
+                    <span data-testid="pve-earned-stars" className="text-base tracking-widest text-amber-300">
+                      {[1, 2, 3].map((n) => (n <= pveInfo.summary!.earnedStars ? '★' : '☆')).join('')}
+                    </span>
+                  </div>
+                  <div className="space-y-1">
+                    {pveInfo.summary.starResults.map((st) => (
+                      <div key={st.star} className="flex items-center justify-between text-[11px]">
+                        <span className={st.achieved ? 'text-emerald-300' : 'text-white/45'}>
+                          {st.achieved ? '★' : '☆'} {st.label}
+                        </span>
+                        <span className={st.achieved ? 'text-emerald-300' : 'text-white/40'}>
+                          {st.achieved ? '达成' : '未达成'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="mt-2 flex flex-wrap gap-2 border-t border-white/10 pt-2 text-[11px] text-white/65">
+                    <span>回合数：{pveInfo.summary.rounds}</span>
+                    <span>己方阵亡：{pveInfo.summary.lostCharacters}</span>
+                    <span>触发反应：{pveInfo.summary.reactionsTriggered}</span>
+                  </div>
+                </div>
+
+                {/* AI 成本与性能统计（脱敏，仅汇总数据） */}
+                <div className="rounded-2xl border border-white/10 bg-black/30 p-3 text-[11px] text-white/75">
+                  <div className="mb-1 font-bold text-sky-200">AI 决策统计</div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <span>API 请求：{pveInfo.summary.metrics.apiCalls} 次</span>
+                    <span>本地快速/回退：{pveInfo.summary.metrics.fastLocalDecisions}/{pveInfo.summary.metrics.fallbackDecisions}</span>
+                    <span>平均/P95 延迟：{pveInfo.summary.metrics.avgLatencyMs} / {pveInfo.summary.metrics.p95LatencyMs} ms</span>
+                    <span>估算费用：${pveInfo.summary.metrics.estimatedCostUsd.toFixed(5)}</span>
+                  </div>
+                </div>
+
+                {pveInfo.summary.recentNotes.length > 0 && (
+                  <div className="max-h-28 overflow-y-auto rounded-2xl border border-white/10 bg-black/30 p-3 text-[11px] text-white/75">
+                    <div className="mb-1 font-bold text-white/85">AI 关键战术摘要</div>
+                    {pveInfo.summary.recentNotes.slice(-5).map((note) => (
+                      <div key={note.seq} className="truncate text-white/70">
+                        • [{note.source}] {note.actionLabel}：{note.reason}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
             <div className="mt-5 grid grid-cols-2 gap-3 text-xs">
+              {isPve && onRestartPve && (
+                <button
+                  type="button"
+                  onClick={() => void onRestartPve()}
+                  className="rounded-xl border border-[#f6dc9a]/45 bg-[#f6dc9a]/20 py-2.5 font-bold text-[#f6dc9a] hover:bg-[#f6dc9a]/30"
+                >
+                  重新挑战
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => void onLeaveRoom()}
                 className="rounded-xl border border-white/20 bg-white/10 py-2.5 font-bold hover:bg-white/20"
               >
-                返回对局大厅
+                {isPve ? (pveInfo?.mode === 'practice' ? '返回自由练习' : '返回关卡列表') : '返回对局大厅'}
               </button>
               <a
                 href="/"
-                className="rounded-xl bg-gradient-to-b from-[#f6dc9a] to-[#c8913a] py-2.5 font-bold text-[#2b1800] hover:brightness-110"
+                className={`${isPve ? 'col-span-2' : ''} rounded-xl bg-gradient-to-b from-[#f6dc9a] to-[#c8913a] py-2.5 font-bold text-[#2b1800] hover:brightness-110`}
               >
                 返回 Polaris 游乐场
               </a>

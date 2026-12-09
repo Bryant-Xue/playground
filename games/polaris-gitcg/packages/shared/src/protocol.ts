@@ -3,6 +3,8 @@
  * 所有向客户端下发的状态、合法行动与事件均经过严格的白名单裁剪。
  */
 
+import type { RoomPveState } from './pve.js';
+
 export const PROTOCOL_VERSION = 1 as const;
 export const GITCG_GAME_VERSION = 'v7.1.0' as const;
 
@@ -253,6 +255,7 @@ export interface RoomPlayer {
   status: ConnectionStatus;
   deckId: string;
   deckName: string;
+  isAi?: boolean;
 }
 
 export interface RoomSnapshot {
@@ -264,6 +267,8 @@ export interface RoomSnapshot {
   players: RoomPlayer[];
   invitePath: string;
   serverNow: number;
+  mode?: 'pvp' | 'pve';
+  pve?: RoomPveState;
 }
 
 export type ErrorCode =
@@ -280,6 +285,9 @@ export type ErrorCode =
   | 'STALE_PROMPT'
   | 'DUPLICATE_REQUEST'
   | 'MATCH_ENDED'
+  | 'AI_UNAVAILABLE'
+  | 'AI_BUDGET_EXCEEDED'
+  | 'INVALID_STAGE'
   | 'INTERNAL_ERROR';
 
 export interface ApiError {

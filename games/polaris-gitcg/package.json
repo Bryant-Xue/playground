@@ -18,6 +18,7 @@
     "test": "npm run build:vendor && vitest run",
     "test:e2e": "playwright test",
     "test:selfplay": "npm run build:vendor && tsx scripts/self-play-benchmark.mjs",
+    "test:pve-bench": "npm run build:vendor && tsx scripts/pve-benchmark.mjs",
     "test:perf": "tsx scripts/perf-benchmark.mjs",
     "audit:cards": "npm run build:vendor && tsx scripts/audit-cards.mjs",
     "assets:template": "node scripts/asset-pack.mjs template",

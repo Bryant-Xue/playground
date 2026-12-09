@@ -30,7 +30,7 @@ export default defineConfig({
     },
     {
       name: 'chromium-mobile',
-      testMatch: /beta-matrix\.spec\.ts/,
+      testMatch: /(?:beta-matrix|pve)\.spec\.ts/,
       use: {
         ...devices['Pixel 7'],
         viewport: { width: 390, height: 844 },
