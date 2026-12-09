@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  AI_DIFFICULTY_LABELS,
+  AI_PERSONALITY_LABELS,
   DICE_CODE,
   resolveBoardAssets,
   resolveBuiltinIconUrl,
@@ -26,6 +28,7 @@ import {
   SkillIconBadge,
 } from './CardArtwork';
 import { CardDetailModal, type DetailTarget } from './CardDetailModal';
+import { HandCardZoomModal, type InspectedHandCard } from './HandCardZoomModal';
 
 const BASE = import.meta.env.BASE_URL || '/gitcg/';
 
@@ -47,6 +50,7 @@ export function BattleBoard({
   onSubmitPrompt,
   onSurrender,
   onLeaveRoom,
+  onRestartPve,
 }: {
   room: RoomSnapshot;
   mySide: PlayerSide;
@@ -56,7 +60,10 @@ export function BattleBoard({
   onSubmitPrompt: (submission: PlayerActionSubmission) => Promise<void>;
   onSurrender: () => Promise<void>;
   onLeaveRoom: () => Promise<void>;
+  onRestartPve?: () => Promise<void>;
 }) {
+  const isPve = room.mode === 'pve' && Boolean(room.pve);
+  const pveInfo = room.pve;
   const oppSide: PlayerSide = mySide === 0 ? 1 : 0;
   const mePlayer = gameState.players[mySide];
   const oppPlayer = gameState.players[oppSide];
@@ -69,12 +76,26 @@ export function BattleBoard({
   const [volume, setVolume] = useState(() => Math.round(soundEngine.getVolume() * 100));
   const [logOpen, setLogOpen] = useState(false);
   const [detailTarget, setDetailTarget] = useState<DetailTarget | null>(null);
+  const [zoomedHandCard, setZoomedHandCard] = useState<InspectedHandCard | null>(null);
   const [selectedMulligan, setSelectedMulligan] = useState<number[]>([]);
   const [selectedRerollIdx, setSelectedRerollIdx] = useState<number[]>([]);
   const [manualDiceMode, setManualDiceMode] = useState(false);
   const [selectedDiceIdx, setSelectedDiceIdx] = useState<number[]>([]);
   const [targetingCardId, setTargetingCardId] = useState<number | null>(null);
   const [hoveredAction, setHoveredAction] = useState<LegalActionView | null>(null);
+
+  const activeElementBySide = useMemo<Partial<Record<PlayerSide, number>>>(() => {
+    const res: Partial<Record<PlayerSide, number>> = {};
+    for (const side of [0, 1] as const) {
+      const p = gameState.players[side];
+      const activeChar = p.characters.find((c) => c.id === p.activeCharacterId);
+      if (activeChar) {
+        const el = catalog.charMap.get(activeChar.definitionId)?.element;
+        if (el) res[side] = el;
+      }
+    }
+    return res;
+  }, [gameState.players, catalog.charMap]);
 
   const {
     speed,
@@ -84,8 +105,10 @@ export function BattleBoard({
     attackArc,
     reactionBurst,
     shieldPulse,
+    drawFlights,
+    playedCardVfx,
     defeatedIds,
-  } = useEventAnimations(events, mySide);
+  } = useEventAnimations(events, mySide, { catalog, activeElementBySide });
 
   useEffect(() => {
     setSelectedMulligan([]);
@@ -290,7 +313,7 @@ export function BattleBoard({
           }}
         >
           {charThumb.kind === 'image' && charThumb.url ? (
-            <img src={charThumb.url} alt={ch.name} loading="lazy" className="h-12 w-10 rounded-lg object-cover shadow sm:h-20 sm:w-16" />
+            <img src={charThumb.url} alt={ch.name} loading="lazy" className="aspect-[7/12] w-12 rounded-lg object-contain shadow sm:w-16" />
           ) : (
             <ElementBadge code={elMeta.code} size={26} />
           )}
@@ -378,6 +401,10 @@ export function BattleBoard({
         attackArc={attackArc}
         reactionBurst={reactionBurst}
         shieldPulse={shieldPulse}
+        drawFlights={drawFlights}
+        playedCardVfx={playedCardVfx}
+        cardBackUrl={boardAssets.cardBackUrl}
+        catalog={catalog}
       />
       {/* 顶部控制 HUD */}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/10 bg-black/45 px-3 py-2 text-xs backdrop-blur-md">
@@ -396,6 +423,24 @@ export function BattleBoard({
           >
             {isFinished ? '对局已结束' : prompt ? '轮到你决策' : '等待对手操作'}
           </span>
+          {isPve && pveInfo && (
+            <>
+              <span className="rounded-lg border border-[#f6dc9a]/35 bg-[#f6dc9a]/15 px-2.5 py-1 font-bold text-[#f6dc9a]">
+                {pveInfo.stageName}
+              </span>
+              <span className="rounded-lg border border-sky-400/30 bg-sky-500/15 px-2 py-1 text-[11px] text-sky-200">
+                {AI_DIFFICULTY_LABELS[pveInfo.difficulty].label} · {AI_PERSONALITY_LABELS[pveInfo.personality].label}
+              </span>
+              {pveInfo.aiThinking && !isFinished && (
+                <span
+                  data-testid="ai-thinking-indicator"
+                  className="animate-pulse rounded-lg border border-amber-300/45 bg-amber-500/20 px-2.5 py-1 font-bold text-amber-200"
+                >
+                  🤖 AI 正在思考战术…
+                </span>
+              )}
+            </>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -448,6 +493,15 @@ export function BattleBoard({
           >
             📜 结算日志 ({events.length})
           </button>
+          {!isFinished && isPve && onRestartPve && (
+            <button
+              type="button"
+              onClick={() => void onRestartPve()}
+              className="rounded-lg border border-amber-300/35 bg-amber-500/15 px-2.5 py-1 text-amber-200 hover:bg-amber-500/25"
+            >
+              重开本局
+            </button>
+          )}
           {!isFinished && (
             <button
               type="button"
@@ -460,24 +514,48 @@ export function BattleBoard({
         </div>
       </div>
 
-      {/* 对手区：隐藏手牌扇面 + 信息条 */}
+      {/* 对手区：隐藏手牌扇面 + 牌堆 + 信息条 */}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-black/35 px-4 py-2 text-xs">
-        <div className="flex items-center gap-3">
-          <span className="font-bold text-rose-200">对手：{oppRoomPlayer?.nickname ?? `P${oppSide + 1}`}</span>
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+          <span className="font-bold text-rose-200">
+            {isPve ? 'AI 对手' : '对手'}：{oppRoomPlayer?.nickname ?? `P${oppSide + 1}`}
+          </span>
           <span className="rounded bg-white/10 px-2 py-0.5">手牌 {oppPlayer.handCount}</span>
-          <span className="rounded bg-white/10 px-2 py-0.5">牌库 {oppPlayer.pileCount}</span>
           <span className="rounded bg-white/10 px-2 py-0.5">元素骰 {oppPlayer.diceCount}</span>
           {oppPlayer.declaredEnd && <span className="rounded bg-amber-500/25 px-2 py-0.5 text-amber-200">已宣布结束</span>}
+          {isPve && pveInfo?.lastTacticalNote && (
+            <span
+              data-testid="pve-tactical-note"
+              className="max-w-md truncate rounded-lg border border-sky-400/30 bg-sky-950/50 px-2 py-0.5 text-[11px] text-sky-200"
+              title={`${pveInfo.lastTacticalNote.actionLabel}：${pveInfo.lastTacticalNote.reason}`}
+            >
+              💡 {pveInfo.lastTacticalNote.actionLabel} · {pveInfo.lastTacticalNote.reason}
+            </span>
+          )}
         </div>
-        <div className="flex items-center -space-x-2">
-          {oppPlayer.hands.map((h) => (
+        <div className="flex items-center gap-3">
+          <div className="flex items-center -space-x-1.5">
+            {oppPlayer.hands.map((h) => (
+              <img
+                key={h.kind === 'hidden' ? h.slotIndex : h.id}
+                src={boardAssets.cardBackUrl}
+                alt="对手隐藏手牌"
+                className="aspect-[7/12] h-11 rounded border border-[#e2b85c]/40 object-contain shadow"
+              />
+            ))}
+          </div>
+          <div
+            data-testid="opp-deck-pile"
+            title={`对手牌库剩余 ${oppPlayer.pileCount} 张`}
+            className="flex items-center gap-1.5 rounded-xl border border-[#e2b85c]/35 bg-[#101827] px-2 py-1"
+          >
             <img
-              key={h.kind === 'hidden' ? h.slotIndex : h.id}
               src={boardAssets.cardBackUrl}
-              alt="对手隐藏手牌"
-              className="h-10 w-7 rounded border border-[#e2b85c]/40 object-cover shadow"
+              alt="对手牌堆"
+              className="aspect-[7/12] h-8 rounded border border-[#e2b85c]/45 object-contain shadow"
             />
-          ))}
+            <span className="text-[11px] font-bold text-[#f6dc9a]">牌库 {oppPlayer.pileCount}</span>
+          </div>
         </div>
       </div>
 
@@ -640,23 +718,33 @@ export function BattleBoard({
               确认换牌（已选 {selectedMulligan.length} 张）
             </button>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2.5">
             {mePlayer.hands.map((h) => {
               if (h.kind !== 'visible') return null;
               const picked = selectedMulligan.includes(h.id);
+              const ac = catalog.actionCardMap.get(h.definitionId);
               return (
                 <button
                   key={h.id}
                   type="button"
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    setZoomedHandCard({ cardId: h.id, definitionId: h.definitionId, handCost: h.cost });
+                  }}
                   onClick={() =>
                     setSelectedMulligan((prev) => (prev.includes(h.id) ? prev.filter((x) => x !== h.id) : [...prev, h.id]))
                   }
-                  className={`rounded-xl border px-3 py-2 text-xs font-semibold transition ${
-                    picked ? 'border-amber-300 bg-amber-400/20 text-amber-100 ring-1 ring-amber-300' : 'border-white/15 bg-black/35 text-white/85'
+                  className={`flex w-24 flex-col rounded-xl border p-1.5 text-left text-xs font-semibold transition sm:w-28 ${
+                    picked ? 'border-amber-300 bg-amber-400/20 text-amber-100 ring-2 ring-amber-300' : 'border-white/15 bg-black/35 text-white/85 hover:border-[#f6dc9a]/60'
                   }`}
                 >
-                  <div>{h.name}</div>
-                  <div className="mt-1"><CostBadges cost={h.cost} compact /></div>
+                  {ac ? (
+                    <ActionCardArtworkTile card={ac} size="sm" />
+                  ) : (
+                    <div className="flex aspect-[7/12] w-full items-center justify-center rounded-lg bg-white/5 text-xs">{h.name}</div>
+                  )}
+                  <div className="mt-1.5 truncate text-[11px] font-bold">{h.name}</div>
+                  <div className="mt-0.5 text-[10px] text-white/60">{picked ? '✓ 已选更换' : '点击标记更换'}</div>
                 </button>
               );
             })}
@@ -803,13 +891,30 @@ export function BattleBoard({
             )}
           </div>
 
-          {/* 我方手牌扇面 */}
+          {/* 我方手牌扇面与牌堆 */}
           <div>
-            <div className="mb-1.5 flex items-center justify-between text-xs text-white/65">
-              <span>我方：{meRoomPlayer?.nickname ?? `P${mySide + 1}`} · 手牌 {mePlayer.handCount} · 牌库 {mePlayer.pileCount}</span>
-              {mePlayer.declaredEnd && <span className="text-amber-300">你已宣布本回合结束</span>}
+            <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-xs text-white/65">
+              <div className="flex flex-wrap items-center gap-2">
+                <span>我方：{meRoomPlayer?.nickname ?? `P${mySide + 1}`} · 手牌 {mePlayer.handCount}</span>
+                <span className="rounded bg-white/5 px-2 py-0.5 text-[10px] text-[#f6dc9a]/80">
+                  右键点击手牌居中放大看详情
+                </span>
+                {mePlayer.declaredEnd && <span className="text-amber-300">你已宣布本回合结束</span>}
+              </div>
+              <div
+                data-testid="my-deck-pile"
+                title={`我方牌库剩余 ${mePlayer.pileCount} 张`}
+                className="flex items-center gap-1.5 rounded-xl border border-[#e2b85c]/35 bg-[#101827] px-2 py-1"
+              >
+                <img
+                  src={boardAssets.cardBackUrl}
+                  alt="我方牌堆"
+                  className="aspect-[7/12] h-7 rounded border border-[#e2b85c]/45 object-contain shadow"
+                />
+                <span className="text-[11px] font-bold text-[#f6dc9a]">牌库 {mePlayer.pileCount}</span>
+              </div>
             </div>
-            <div className="flex gap-2 overflow-x-auto pb-2 pt-4 sm:gap-0 sm:-space-x-3 sm:px-2">
+            <div className="flex items-end gap-2 overflow-x-auto pb-2 pt-3 sm:gap-2.5 sm:px-1">
               {mePlayer.hands.map((h) => {
                 if (h.kind !== 'visible') return null;
                 const ac = catalog.actionCardMap.get(h.definitionId);
@@ -822,34 +927,46 @@ export function BattleBoard({
                   <div
                     key={h.id}
                     data-testid={`hand-card-${h.id}`}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      setZoomedHandCard({ cardId: h.id, definitionId: h.definitionId, handCost: h.cost });
+                    }}
                     onMouseEnter={() => {
                       if (validPlays[0]) setHoveredAction(validPlays[0]!);
                     }}
                     onMouseLeave={() => setHoveredAction(null)}
-                    className={`group relative flex w-32 shrink-0 flex-col justify-between rounded-2xl border p-2 transition duration-200 hover:z-30 sm:w-36 sm:hover:-translate-y-4 sm:hover:scale-[1.06] ${
+                    title="右键点击放大查看详细效果与费用"
+                    className={`group relative flex w-[116px] shrink-0 flex-col justify-between rounded-2xl border p-2 transition duration-200 hover:z-30 sm:w-[134px] sm:hover:-translate-y-3 sm:hover:scale-[1.04] ${
                       targetingCardId === h.id
                         ? 'z-20 border-emerald-400 bg-emerald-500/15 ring-2 ring-emerald-400'
                         : canPlay
                           ? 'border-[#f6dc9a]/45 bg-[#152232] shadow-lg'
-                          : 'border-white/10 bg-black/50 opacity-85'
+                          : 'border-white/10 bg-black/50 opacity-90'
                     }`}
                   >
                     <div>
-                      {ac ? (
-                        <ActionCardArtworkTile card={ac} size="sm" />
-                      ) : (
-                        <div className="flex h-16 items-center justify-center rounded-lg bg-white/5 text-xs">{h.name}</div>
-                      )}
+                      <div
+                        className="cursor-zoom-in"
+                        onClick={() => setZoomedHandCard({ cardId: h.id, definitionId: h.definitionId, handCost: h.cost })}
+                      >
+                        {ac ? (
+                          <ActionCardArtworkTile card={ac} size="sm" />
+                        ) : (
+                          <div className="flex aspect-[7/12] w-full items-center justify-center rounded-lg bg-white/5 text-xs">{h.name}</div>
+                        )}
+                      </div>
                       <button
                         type="button"
-                        onClick={() => setDetailTarget({ kind: 'actionCard', id: h.definitionId })}
+                        onClick={() => setZoomedHandCard({ cardId: h.id, definitionId: h.definitionId, handCost: h.cost })}
                         className="mt-1.5 block w-full truncate text-left text-xs font-bold text-white hover:text-[#f6dc9a]"
                       >
                         {h.name}
                       </button>
-                      {firstInvalid && !canPlay && (
-                        <div className="truncate text-[10px] text-rose-300/75">{firstInvalid.validityReason}</div>
-                      )}
+                      {firstInvalid && !canPlay ? (
+                        <div className="truncate text-[10px] text-rose-300/80">{firstInvalid.validityReason}</div>
+                      ) : ac ? (
+                        <div className="truncate text-[10px] text-white/60">{ac.description}</div>
+                      ) : null}
                     </div>
                     <div className="mt-1.5 flex gap-1">
                       <button
@@ -956,7 +1073,7 @@ export function BattleBoard({
           data-testid="match-result-modal"
           className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
         >
-          <div className="w-full max-w-md rounded-3xl border border-[#f6dc9a]/50 bg-[#0e1624] p-6 text-center shadow-2xl">
+          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl border border-[#f6dc9a]/50 bg-[#0e1624] p-6 text-center shadow-2xl">
             <div className="text-3xl font-black text-[#f6dc9a]">
               {gameState.winner === mySide ? '🏆 胜利！' : gameState.winner === null ? '🤝 平局' : '对局结束'}
             </div>
@@ -967,17 +1084,82 @@ export function BattleBoard({
                   ? `${oppRoomPlayer?.nickname ?? '对手'} 赢得了本局胜利。`
                   : '双方打成平手。'}
             </p>
+
+            {isPve && pveInfo?.summary && (
+              <div className="mt-4 space-y-3 text-left text-xs">
+                {/* PvE 星级评价 */}
+                <div className="rounded-2xl border border-[#f6dc9a]/35 bg-black/40 p-3.5">
+                  <div className="mb-2 flex items-center justify-between">
+                    <span className="font-bold text-[#f6dc9a]">
+                      {pveInfo.summary.stageName} · 评价结果
+                    </span>
+                    <span data-testid="pve-earned-stars" className="text-base tracking-widest text-amber-300">
+                      {[1, 2, 3].map((n) => (n <= pveInfo.summary!.earnedStars ? '★' : '☆')).join('')}
+                    </span>
+                  </div>
+                  <div className="space-y-1">
+                    {pveInfo.summary.starResults.map((st) => (
+                      <div key={st.star} className="flex items-center justify-between text-[11px]">
+                        <span className={st.achieved ? 'text-emerald-300' : 'text-white/45'}>
+                          {st.achieved ? '★' : '☆'} {st.label}
+                        </span>
+                        <span className={st.achieved ? 'text-emerald-300' : 'text-white/40'}>
+                          {st.achieved ? '达成' : '未达成'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="mt-2 flex flex-wrap gap-2 border-t border-white/10 pt-2 text-[11px] text-white/65">
+                    <span>回合数：{pveInfo.summary.rounds}</span>
+                    <span>己方阵亡：{pveInfo.summary.lostCharacters}</span>
+                    <span>触发反应：{pveInfo.summary.reactionsTriggered}</span>
+                  </div>
+                </div>
+
+                {/* AI 成本与性能统计（脱敏，仅汇总数据） */}
+                <div className="rounded-2xl border border-white/10 bg-black/30 p-3 text-[11px] text-white/75">
+                  <div className="mb-1 font-bold text-sky-200">AI 决策统计</div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <span>API 请求：{pveInfo.summary.metrics.apiCalls} 次</span>
+                    <span>本地快速/回退：{pveInfo.summary.metrics.fastLocalDecisions}/{pveInfo.summary.metrics.fallbackDecisions}</span>
+                    <span>平均/P95 延迟：{pveInfo.summary.metrics.avgLatencyMs} / {pveInfo.summary.metrics.p95LatencyMs} ms</span>
+                    <span>估算费用：${pveInfo.summary.metrics.estimatedCostUsd.toFixed(5)}</span>
+                  </div>
+                </div>
+
+                {pveInfo.summary.recentNotes.length > 0 && (
+                  <div className="max-h-28 overflow-y-auto rounded-2xl border border-white/10 bg-black/30 p-3 text-[11px] text-white/75">
+                    <div className="mb-1 font-bold text-white/85">AI 关键战术摘要</div>
+                    {pveInfo.summary.recentNotes.slice(-5).map((note) => (
+                      <div key={note.seq} className="truncate text-white/70">
+                        • [{note.source}] {note.actionLabel}：{note.reason}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
             <div className="mt-5 grid grid-cols-2 gap-3 text-xs">
+              {isPve && onRestartPve && (
+                <button
+                  type="button"
+                  onClick={() => void onRestartPve()}
+                  className="rounded-xl border border-[#f6dc9a]/45 bg-[#f6dc9a]/20 py-2.5 font-bold text-[#f6dc9a] hover:bg-[#f6dc9a]/30"
+                >
+                  重新挑战
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => void onLeaveRoom()}
                 className="rounded-xl border border-white/20 bg-white/10 py-2.5 font-bold hover:bg-white/20"
               >
-                返回对局大厅
+                {isPve ? (pveInfo?.mode === 'practice' ? '返回自由练习' : '返回关卡列表') : '返回对局大厅'}
               </button>
               <a
                 href="/"
-                className="rounded-xl bg-gradient-to-b from-[#f6dc9a] to-[#c8913a] py-2.5 font-bold text-[#2b1800] hover:brightness-110"
+                className={`${isPve ? 'col-span-2' : ''} rounded-xl bg-gradient-to-b from-[#f6dc9a] to-[#c8913a] py-2.5 font-bold text-[#2b1800] hover:brightness-110`}
               >
                 返回 Polaris 游乐场
               </a>
@@ -985,6 +1167,27 @@ export function BattleBoard({
           </div>
         </div>
       )}
+
+      {(() => {
+        const zInfo = zoomedHandCard ? myHandCardActions.get(zoomedHandCard.cardId) : undefined;
+        const zValidPlays = (zInfo?.play ?? []).filter((a) => a.valid);
+        const zFirstInvalid = zInfo?.play.find((a) => !a.valid);
+        const zTune = zInfo?.tune ?? null;
+        return (
+          <HandCardZoomModal
+            inspected={zoomedHandCard}
+            catalog={catalog}
+            canPlay={zValidPlays.length > 0}
+            invalidReason={zFirstInvalid?.validityReason ?? (prompt ? undefined : '等待对手操作中')}
+            hasTune={Boolean(zTune)}
+            onPlay={zoomedHandCard && zValidPlays.length > 0 ? () => void handlePlayHandCard(zoomedHandCard.cardId) : undefined}
+            onTune={zTune ? () => void submitActionChoice(zTune) : undefined}
+            onOpenDerived={(id) => setDetailTarget({ kind: 'derived', id })}
+            onOpenCharacter={(id) => setDetailTarget({ kind: 'character', id })}
+            onClose={() => setZoomedHandCard(null)}
+          />
+        );
+      })()}
 
       <CardDetailModal
         target={detailTarget}

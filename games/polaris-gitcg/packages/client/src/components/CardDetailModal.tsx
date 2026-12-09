@@ -136,7 +136,7 @@ export function CardDetailModal({
           </button>
         </div>
 
-        <div className="grid gap-5 md:grid-cols-[200px_1fr]">
+        <div className="grid gap-5 md:grid-cols-[210px_1fr]">
           <div>
             {resolved.kind === 'character' && <CharacterArtworkTile char={resolved.ch} size="lg" />}
             {resolved.kind === 'actionCard' && <ActionCardArtworkTile card={resolved.ac} size="lg" />}

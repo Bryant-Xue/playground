@@ -177,6 +177,42 @@ test.describe('Phase 5 Beta 多端多浏览器与完整击杀对局矩阵', () =
 
       await completeOpeningPhases(p1, p2);
 
+      // 校验牌堆锚点、局内手牌 7:12 无裁剪比例、右键手牌居中放大与出牌元素特效
+      await expect(p1.getByTestId('my-deck-pile')).toBeVisible();
+      await expect(p1.getByTestId('opp-deck-pile')).toBeVisible();
+
+      const firstHandCard = p1.locator('[data-testid^="hand-card-"]').first();
+      await expect(firstHandCard).toBeVisible();
+      const handBox = await firstHandCard.locator('[data-card-aspect="7/12"]').first().boundingBox();
+      expect(handBox).not.toBeNull();
+      const handRatio = handBox!.height / handBox!.width;
+      expect(handRatio).toBeGreaterThanOrEqual(1.55);
+      expect(handRatio).toBeLessThanOrEqual(1.85);
+
+      await firstHandCard.click({ button: 'right' });
+      const zoomModal = p1.getByTestId('hand-card-zoom-modal');
+      await expect(zoomModal).toBeVisible();
+      await expect(zoomModal).toContainText('手牌详细效果');
+      await expect(zoomModal).toContainText('费用数据');
+      await p1.waitForTimeout(260);
+      await p1.screenshot({ path: path.join(SCREENSHOTS_DIR, '11_hand_card_zoom.png'), fullPage: false });
+      await p1.keyboard.press('Escape');
+      await expect(zoomModal).toBeHidden();
+
+      // 打出一张可用手牌，验证元素特效与卡牌中央展示
+      const playableBtn = p1.locator('[data-testid^="hand-card-"] button:has-text("打出"):not([disabled])').first();
+      if ((await playableBtn.count()) > 0) {
+        await playableBtn.click();
+        const targetChar = p1.locator('[data-testid^="char-card-p0-"]', { hasText: '点击选择目标' });
+        if ((await targetChar.count()) > 0) {
+          await targetChar.first().click();
+        }
+        const playedVfx = p1.getByTestId('played-card-vfx');
+        await expect(playedVfx).toBeVisible({ timeout: 3000 });
+        await expect(playedVfx).toHaveAttribute('data-element', /^(cryo|hydro|pyro|electro|anemo|geo|dendro|omni)$/);
+        await p1.screenshot({ path: path.join(SCREENSHOTS_DIR, '12_played_card_element_vfx.png'), fullPage: false });
+      }
+
       // P1 不断使用高伤技能（元素战技/元素爆发/普攻）及切角，P2 直接跳过或切上存活角色直到 P2 全部 3 人被击倒
       let lethalEnded = false;
       for (let step = 0; step < 120; step += 1) {
@@ -295,9 +331,13 @@ test.describe('Phase 5 Beta 多端多浏览器与完整击杀对局矩阵', () =
       await expect(p1.getByText(/@gi-tcg\/core/).first()).toBeVisible();
       await p1.getByRole('button', { name: '关闭' }).click();
 
-      // 检查牌组构筑器新特性（仅看当前阵容可用 + 曲线）及零溢出
+      // 检查牌组构筑器新特性（仅看当前阵容可用 + 曲线 + 7:12 无裁剪卡面）及零溢出
       await p1.getByRole('button', { name: '牌组构筑' }).click();
       await expect(p1.getByText('行动牌骰费曲线')).toBeVisible();
+      const builderBox = await p1.locator('[data-card-aspect="7/12"]').first().boundingBox();
+      expect(builderBox).not.toBeNull();
+      expect(builderBox!.height / builderBox!.width).toBeGreaterThanOrEqual(1.55);
+      expect(builderBox!.height / builderBox!.width).toBeLessThanOrEqual(1.85);
       await assertNoHorizontalOverflow(p1, `${testInfo.project.name} builder`);
       await p1.getByRole('button', { name: '对战大厅' }).click();
 

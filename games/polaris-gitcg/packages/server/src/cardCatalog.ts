@@ -183,6 +183,8 @@ export class GitcgCatalog {
   readonly defIdToShareId = new Map<number, number>();
   readonly skillNames = new Map<number, string>();
   private publicCatalogCache: CatalogPayload | null = null;
+  private charViewMapCache: Map<number, CatalogCharacterView> | null = null;
+  private actionViewMapCache: Map<number, CatalogActionCardView> | null = null;
 
   constructor() {
     this.data = loadGitcgData(GITCG_GAME_VERSION);
@@ -236,6 +238,31 @@ export class GitcgCatalog {
 
   skillName(id: number): string {
     return this.skillNames.get(id) ?? `技能#${id}`;
+  }
+
+  private ensureViewMaps(): void {
+    if (this.charViewMapCache && this.actionViewMapCache) return;
+    const pub = this.toPublicCatalog();
+    this.charViewMapCache = new Map(pub.characters.map((c) => [c.id, c]));
+    this.actionViewMapCache = new Map(pub.actionCards.map((a) => [a.id, a]));
+  }
+
+  getCharacterView(id: number): CatalogCharacterView | undefined {
+    this.ensureViewMaps();
+    return this.charViewMapCache!.get(id);
+  }
+
+  getActionCardView(id: number): CatalogActionCardView | undefined {
+    this.ensureViewMaps();
+    return this.actionViewMapCache!.get(id);
+  }
+
+  getDerivedView(id: number): CatalogDerivedEntityView | undefined {
+    return this.toPublicCatalog().derivedEntities[id];
+  }
+
+  getName(id: number): string {
+    return this.chsChars.get(id)?.name ?? this.chsEntities.get(id)?.name ?? `卡牌#${id}`;
   }
 
   audit(): CatalogAuditReport {

@@ -186,9 +186,11 @@ export function CostBadges({ cost, compact = false }: { cost: DiceCostItem[]; co
 export function CharacterArtworkTile({
   char,
   size = 'md',
+  className,
 }: {
   char: CatalogCharacterView;
   size?: 'sm' | 'md' | 'lg';
+  className?: string;
 }) {
   const [imgBroken, setImgBroken] = useState(false);
   const el = resolveElementAsset(char.element, BASE);
@@ -201,11 +203,12 @@ export function CharacterArtworkTile({
     if (art.kind === 'image' && art.url) warmSingleImage(art.url);
   }, [char.id, art.kind, art.url]);
 
-  const sizeClass = size === 'sm' ? 'h-24' : size === 'lg' ? 'mx-auto w-44 aspect-[5/7]' : 'h-44';
+  const widthClass = className ? className : size === 'lg' ? 'mx-auto w-44 sm:w-48' : 'w-full';
 
   return (
     <div
-      className={`group relative overflow-hidden rounded-xl border border-[#f6dc9a]/25 bg-[#0e1524] shadow-inner ${sizeClass}`}
+      data-card-aspect="7/12"
+      className={`group relative overflow-hidden rounded-xl border border-[#f6dc9a]/25 bg-[#0e1524] shadow-inner aspect-[7/12] ${widthClass}`}
       style={{
         background: `radial-gradient(circle at 50% 28%, ${el.color}33 0%, ${el.bg}99 52%, #0a0f1a 100%)`,
       }}
@@ -219,7 +222,7 @@ export function CharacterArtworkTile({
             reportAssetLoadError(art.url);
             setImgBroken(true);
           }}
-          className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
+          className="h-full w-full object-contain transition duration-300 group-hover:scale-[1.03]"
         />
       ) : (
         <div className="flex h-full flex-col items-center justify-center p-2">
@@ -275,20 +278,26 @@ export function SkillIconBadge({ skillId, size = 22 }: { skillId: number; size?:
 export function ActionCardArtworkTile({
   card,
   size = 'md',
+  className,
+  hideCost = false,
+  highRes = false,
 }: {
   card: CatalogActionCardView;
   size?: 'sm' | 'md' | 'lg';
+  className?: string;
+  hideCost?: boolean;
+  highRes?: boolean;
 }) {
   const [imgBroken, setImgBroken] = useState(false);
   const fallback = fallbackIconForActionTags(card.tags, card.type);
-  const art = size === 'lg' ? resolveCardAsset(card.id, fallback) : resolveCardThumbnailAsset(card.id, fallback);
+  const art = highRes || size === 'lg' ? resolveCardAsset(card.id, fallback) : resolveCardThumbnailAsset(card.id, fallback);
 
   useEffect(() => {
     setImgBroken(false);
     if (art.kind === 'image' && art.url) warmSingleImage(art.url);
   }, [card.id, art.kind, art.url]);
 
-  const sizeClass = size === 'sm' ? 'h-20' : size === 'lg' ? 'mx-auto w-44 aspect-[5/7]' : 'h-36';
+  const widthClass = className ? className : size === 'lg' ? 'mx-auto w-44 sm:w-48' : 'w-full';
   const typeBg =
     card.type === 'equipment'
       ? 'from-amber-950/70 via-[#171b2d] to-[#0b0e18]'
@@ -297,7 +306,10 @@ export function ActionCardArtworkTile({
         : 'from-sky-950/70 via-[#151d32] to-[#0a0f18]';
 
   return (
-    <div className={`group relative overflow-hidden rounded-xl border border-[#e2b85c]/30 bg-gradient-to-b ${typeBg} ${sizeClass}`}>
+    <div
+      data-card-aspect="7/12"
+      className={`group relative overflow-hidden rounded-xl border border-[#e2b85c]/30 bg-gradient-to-b aspect-[7/12] ${typeBg} ${widthClass}`}
+    >
       {art.kind === 'image' && art.url && !imgBroken ? (
         <img
           src={art.url}
@@ -307,19 +319,21 @@ export function ActionCardArtworkTile({
             reportAssetLoadError(art.url);
             setImgBroken(true);
           }}
-          className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
+          className="h-full w-full object-contain transition duration-300 group-hover:scale-[1.03]"
         />
       ) : (
         <div className="flex h-full flex-col items-center justify-center p-2">
-          <img src={fallback} alt={card.name} loading="lazy" className={size === 'lg' ? 'h-20 w-20' : size === 'sm' ? 'h-8 w-8' : 'h-12 w-12'} />
+          <img src={fallback} alt={card.name} loading="lazy" className={size === 'lg' ? 'h-20 w-20' : size === 'sm' ? 'h-9 w-9' : 'h-12 w-12'} />
           <span className="mt-1 rounded bg-black/45 px-1.5 py-0.5 text-[10px] text-[#f6dc9a]/90">
             {actionTypeLabel(card.type)}
           </span>
         </div>
       )}
-      <div className="absolute left-1.5 top-1.5">
-        <CostBadges cost={card.playCost} compact />
-      </div>
+      {!hideCost && (
+        <div className="absolute left-1.5 top-1.5">
+          <CostBadges cost={card.playCost} compact />
+        </div>
+      )}
     </div>
   );
 }

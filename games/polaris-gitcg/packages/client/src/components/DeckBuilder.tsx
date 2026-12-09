@@ -347,7 +347,7 @@ export function DeckBuilder({
           </div>
         )}
 
-        <div className="grid gap-2.5 sm:grid-cols-2 md:grid-cols-3">
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-4">
           {pickerTab === 'characters' &&
             filteredChars.slice(start, start + PAGE).map((ch) => {
               const selected = characters.includes(ch.id);
