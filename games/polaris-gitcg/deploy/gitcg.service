@@ -6,6 +6,7 @@ After=network.target
 Type=simple
 User=eric4
 WorkingDirectory=/home/eric4/polaris-gitcg
+EnvironmentFile=-/home/eric4/polaris-gitcg/.env
 Environment=NODE_ENV=production
 Environment=PORT=3005
 Environment=HOST=127.0.0.1
