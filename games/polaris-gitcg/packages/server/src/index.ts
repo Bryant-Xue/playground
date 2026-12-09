@@ -1147,6 +1147,7 @@ export function createApp(options: { config?: Partial<ServerConfig>; aiProvider?
           }
         }
 
+        if (socketIndex.has(socket.id)) detachSocket(socket, true);
         const code = genRoomCode();
         const playerId = randomUUID();
         const aiId = `ai-${randomUUID()}`;
