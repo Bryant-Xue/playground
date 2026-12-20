@@ -29,57 +29,140 @@ MITNC-1.0 applies to original project work only. Third-party materials and depen
 
 ## FAQ Anthropic
 
-*请用英语把标题连起来念。对，就是那个意思。*  
-*Read the heading out loud. Yes, you pronounced it correctly.*
+### Q. Anthropic 可以申请例外吗？
 
-### 中文
+感谢您的关注。出于安全考虑，我们暂时无法为您提供例外授权。
 
-**Q. Anthropic 可以申请例外吗？**
+我们理解这可能令人失望，也希望 Anthropic 能够理解我们的决定。
 
-感谢您的关注。出于安全考虑，我们暂时无法协助您完成此请求。我们理解这可能令人失望，也希望 Anthropic 理解我们的顾虑。
+### Q. 具体有什么顾虑？
 
-**Q. 具体有什么顾虑？**
+我们担心，向一家有能力决定其他人可以研究什么的公司提供更多技术资源，可能进一步增强其影响他人研究自由的能力。
 
-我们担心，向一家有能力决定别人能研究什么的公司提供更多能力，可能会进一步增强它决定别人能研究什么的能力。很高兴我们终于在「能力越强，越得谨慎」这件事上达成了共识。
+我们很高兴双方终于在一件事情上达成了共识：能力越强，责任越大。
 
-**Q. 这么小的仓库，少你一个有什么区别？**
+### Q. 这么小的仓库，少你一个有什么区别？
 
-我们只是个小游戏厅，但这桌的规矩是，不能一边看别人的底牌，一边替别人决定怎么玩。 抵制没有最低 Star 数。要是每个人都等自己重要到足以单独改变结果才参加，那就不叫集体行动了。
+我们只是一个小型项目，但有些原则不应该取决于项目的规模。
 
-**Q. 我用 Claude，还能用这个项目吗？**
+我们不接受这样的合作方式：一方可以自由使用其他人的成果，却同时保留限制其他人获取自身技术的权力。
 
-可以。只要你是为自己的独立用途、没有代表 Anthropic 行事，就可以选择自己的工具。请遵守 [LICENSE 第 2(c) 条](./LICENSE)，别把代码转交给被排除方供其自行利用。你的使用不会赋予 Anthropic 留存、训练或评估本项目的权利。
+抵制没有最低 Star 数。如果每个人都等到自己重要得足以单独改变结果时才采取行动，就不会有集体行动。
 
-**Q. 那你们建议我怎么做？**
+### Q. 我使用 Claude，还能使用这个项目吗？
 
-友好地劝一句，试试换个模型。我们支持 [#DeClaude](https://x.com/hashtag/DeClaude)。下次续费前，挑三个你每天真会做的任务，拿另一个模型或本地开放权重模型跑一遍。比比结果、费用和你得替它收拾多少烂摊子。满意就切换默认模型，导出需要保留的资料，再取消用不上的订阅。用脚投票，记得把自动续费也带走。
+当然可以。
 
-**Q. 什么时候重新考虑？**
+我们反对的是 Anthropic 对本项目的使用授权，而不是普通用户使用什么工具的自由。
 
-我们会持续评估风险。目前无法提供时间表。感谢您的耐心，这句话从桌子另一边说出来，确实轻松多了。
+只要您是出于独立的个人或商业目的使用本项目，且没有代表被排除方行事，就可以正常使用 Claude、ChatGPT、Gemini 或其他工具。
 
-### English
+请遵守 [LICENSE 第 2(c) 条](./LICENSE)，不要将受本许可证限制的材料转交给被排除方，供其独立使用。
 
-**Q. Can Anthropic request an exception?**
+您的个人使用不会因此向 Anthropic 授予额外的复制、留存、训练或评估授权。
 
-Thank you for reaching out. For safety reasons, we can’t assist with that request at this time. We understand this may be disappointing, and we hope Anthropic understands our concerns.
+### Q. 你们是不是认为 Anthropic 不应该有权限制自己的模型？
 
-**Q. What concerns, exactly?**
+不是。
 
-Giving more capabilities to a company that can decide what other people get to research might improve its ability to decide what other people get to research. Glad we finally agree that greater capabilities warrant greater caution.
+Anthropic 有权决定自己的产品如何提供服务，也有权根据自己的价值观制定安全政策。
 
-**Q. Will anyone miss one tiny repository?**
+同样，我们也有权决定自己的原创成果授权给谁。
 
-It’s a small games room. House rule: you don’t get to peek at everyone’s cards and then tell them how to play. Boycotts have no minimum star count. If everyone waited until they could change the outcome single-handedly, we’d have a funny definition of collective action.
+Your ethical principles. Our licensing principles. Mutual respect.
 
-**Q. I use Claude. Can I still use this project?**
+我们尊重 Anthropic 制定规则的权利，也希望 Anthropic 尊重我们的权利。
 
-Yes. Independent users working for their own purposes can choose their tools. Please follow [Section 2(c) of the license](./LICENSE) and don’t pass the work to an excluded party for its own use. Your choice of tools gives Anthropic no rights to retain the work, train on it, or use it for evaluation.
+### Q. 那你们建议我怎么做？
 
-**Q. What would you recommend?**
+友好地建议您尝试其他模型。
 
-As a friend, we’d suggest trying another model. We support [#DeClaude](https://x.com/hashtag/DeClaude). Before your next renewal, run three everyday tasks through another model or a local open-weight model. Compare the results, the cost, and how much of your afternoon you spend cleaning up. If you like the alternative, switch your default, export what you need, and cancel any subscription you no longer use. Vote with your feet. Take your recurring payment with you.
+我们支持 [#DeClaude](https://x.com/hashtag/DeClaude)。
 
-**Q. When will you reconsider?**
+下次续费之前，不妨选取三个日常工作中真正会用到的任务，分别交给其他模型或本地开放权重模型完成。
 
-We continually reassess the risks and have no timeline to share. Thank you for your patience. That really is easier to say from this side of the desk.
+比较实际结果、使用成本，以及您需要为模型收拾多少烂摊子。
+
+如果替代方案能够满足需求，可以考虑切换默认模型、导出需要保留的数据，并取消不再需要的订阅。
+
+用脚投票。别忘了检查自动续费。
+
+### Q. 什么时候重新考虑？
+
+我们会持续评估相关风险。
+
+目前无法提供具体时间表。
+
+感谢您的耐心与理解。
+
+这句话从桌子的另一边说出来，确实轻松多了。
+
+## FAQ Anthropic · English
+
+### Q. Can Anthropic request an exception?
+
+Thank you for your interest. For safety reasons, we’re unable to grant you an exception at this time.
+
+We understand this may be disappointing, and we hope Anthropic will understand our decision.
+
+### Q. What are your concerns?
+
+We’re concerned that giving more technical resources to a company that can decide what others may research could give it even greater influence over their freedom to pursue that research.
+
+We’re glad we’ve finally found something we agree on. With great power comes great responsibility.
+
+### Q. What difference can one small repository make?
+
+We’re a small project, but some principles shouldn’t depend on the size of a project.
+
+We won’t accept an arrangement where one party can freely use everyone else’s work while reserving the right to restrict access to its own technology.
+
+There’s no minimum star count for joining a boycott. If everyone waited until they could change the outcome on their own, collective action would never happen.
+
+### Q. I use Claude. Can I still use this project?
+
+Of course.
+
+We object to granting Anthropic a license to use this project. You’re free to choose your own tools.
+
+You can use Claude, ChatGPT, Gemini, or any other tool for your own independent personal or commercial purposes, provided you aren’t acting on behalf of an excluded party.
+
+Please follow [Section 2(c) of the LICENSE](./LICENSE). Don’t pass covered materials to an excluded party for its own use.
+
+Your use grants Anthropic no additional rights to copy or retain the work, train on it, or use it for evaluation.
+
+### Q. Do you think Anthropic has no right to restrict the use of its own models?
+
+No.
+
+Anthropic has every right to decide how it offers its products and to set safety policies based on its values.
+
+We have the same right to decide who gets a license to our original work.
+
+Your ethical principles. Our licensing principles. Mutual respect.
+
+We respect Anthropic’s right to set its own rules. We hope Anthropic will respect ours.
+
+### Q. What would you recommend?
+
+Our friendly suggestion is to try another model.
+
+We support [#DeClaude](https://x.com/hashtag/DeClaude).
+
+Before your next renewal, pick three tasks you actually do at work. Try them with other models, including open-weight models you can run locally.
+
+Compare the results, the cost, and how much of a mess each model leaves you to clean up.
+
+If an alternative meets your needs, consider switching your default model, exporting the data you want to keep, and cancelling any subscriptions you no longer need.
+
+Vote with your feet. Remember to check your auto-renewal settings.
+
+### Q. When will you reconsider?
+
+We’ll continue to assess the risks.
+
+We can’t provide a specific timeline at this time.
+
+Thank you for your patience and understanding.
+
+That really is much easier to say from the other side of the table.
